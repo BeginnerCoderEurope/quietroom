@@ -3,40 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>QuietRoom — Physics-Based Room Acoustics Demo</title>
+  <title>QuietRoom — Interactive Room Acoustics Demo</title>
   <style>
     :root {
       --bg: #0f172a; --panel: #1e293b; --alt: #263349; --border: #334155;
-      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --good: #22c55e;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --good: #22c55e; --warn: #f59e0b;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { background: var(--bg); color: var(--text); line-height: 1.5; }
-    .hero {
-      max-width: 1100px; margin: 0 auto; padding: 40px 20px 20px; text-align: center;
-    }
-    .hero h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); margin-bottom: 10px; }
-    .hero p { color: var(--muted); max-width: 720px; margin: 0 auto 18px; font-size: 1.02rem; }
-    .badge-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
-    .badge { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); border-radius: 999px; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; }
-    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px 50px; }
+    .hero { max-width: 1140px; margin: 0 auto; padding: 34px 20px 18px; text-align: center; }
+    .hero h1 { font-size: clamp(1.75rem, 4vw, 2.55rem); margin-bottom: 8px; }
+    .hero p { color: var(--muted); max-width: 740px; margin: 0 auto 14px; font-size: 1.0rem; }
+    .badge-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .badge { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); border-radius: 999px; padding: 4px 12px; font-size: 0.78rem; font-weight: 600; }
+    .wrap { max-width: 1140px; margin: 0 auto; padding: 0 20px 50px; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
-    .preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .card h2 { font-size: 1.02rem; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 10px; margin-bottom: 16px; }
     .pbtn {
       text-align: left; background: var(--alt); color: var(--text); border: 1px solid var(--border);
-      border-radius: 10px; padding: 11px 12px; cursor: pointer;
+      border-radius: 10px; padding: 11px 13px; cursor: pointer; transition: border-color 0.15s;
     }
+    .pbtn:hover { border-color: #64748b; }
     .pbtn.active { border-color: var(--accent); background: rgba(56,189,248,0.15); }
     .pbtn .t { font-weight: 700; font-size: 0.9rem; }
     .pbtn .s { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
     .mbox { background: var(--alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
-    .mbox .lbl { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
-    .mbox .val { font-size: 1.3rem; font-weight: 700; margin-top: 3px; }
-    .mbox .d { font-size: 0.8rem; color: var(--good); }
-    .freq-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-    .fbtn { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.82rem; }
+    .mbox .lbl { font-size: 0.73rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .mbox .val { font-size: 1.28rem; font-weight: 700; margin-top: 3px; }
+    .mbox .d { font-size: 0.8rem; color: var(--good); margin-top: 2px; }
+
+    /* Visual Echo Comfort Gauge */
+    .gauge-box { background: var(--alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; }
+    .gauge-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
+    .gauge-track { position: relative; height: 22px; background: #0f172a; border-radius: 999px; border: 1px solid var(--border); overflow: visible; }
+    .gauge-target { position: absolute; top: 0; bottom: 0; background: rgba(34,197,94,0.28); border-left: 2px solid #4ade80; border-right: 2px solid #4ade80; }
+    .gauge-pin { position: absolute; top: -5px; width: 12px; height: 30px; border-radius: 6px; transform: translateX(-50%); transition: left 0.25s ease; }
+    .pin-before { background: #94a3b8; border: 2px solid #0f172a; opacity: 0.85; }
+    .pin-after { background: #38bdf8; border: 2px solid #f8fafc; box-shadow: 0 0 10px rgba(56,189,248,0.6); }
+    .gauge-labels { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); margin-top: 6px; }
+
+    /* Controls */
+    .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .fbtn { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 10px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.8rem; }
     .fbtn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
-    canvas { width: 100%; height: auto; display: block; background: #0b1220; border-radius: 10px; border: 1px solid var(--border); }
+    .vbtn { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 0.82rem; }
+    .vbtn.active { background: var(--good); color: #052e16; border-color: var(--good); }
+
+    .maps-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .maps-grid.single { grid-template-columns: 1fr; max-width: 780px; margin: 0 auto; }
+    @media (max-width: 780px) { .maps-grid { grid-template-columns: 1fr; } }
+    .map-card { background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .map-title { font-size: 0.84rem; font-weight: 700; color: #e2e8f0; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 10px; justify-content: center; }
     pre { background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; font-size: 0.86rem; color: #7dd3fc; margin: 10px 0; }
     a { color: var(--accent); }
   </style>
@@ -44,80 +66,335 @@
 <body>
   <section class="hero">
     <h1>QuietRoom <span style="color:var(--accent)">Interactive Demo</span></h1>
-    <p>Turn photos of your living room into a 3D physics-based acoustic simulation — test wood-slat panels, bass traps, and seat moves before you buy anything.</p>
+    <p>Compare <strong>Before vs. After</strong> sound energy in a real 3D pitched-roof living room — see exactly where bass gets quieter, where panels sit, and how echo drops into the comfort zone.</p>
     <div class="badge-row">
-      <span class="badge">Real 3D Wave Physics (deal.II FEM)</span>
+      <span class="badge">Real deal.II 3D Wave Physics</span>
+      <span class="badge">Locked Color Scale (True Comparison)</span>
       <span class="badge">Zero Install Browser Preview</span>
-      <span class="badge">Runs Privately on Your Laptop via Docker</span>
     </div>
   </section>
 
   <main class="wrap">
     <div class="card">
-      <h2 style="font-size:1.05rem; margin-bottom:10px;">Try a Real Pitched-Roof Living Room (5.5 m × 4.2 m)</h2>
+      <h2>
+        <span>1. Pick an Acoustic Treatment</span>
+        <span id="zb-pill" class="badge" style="background:rgba(34,197,94,0.16); color:#4ade80; border-color:rgba(34,197,94,0.4);"></span>
+      </h2>
       <div class="preset-grid" id="presets"></div>
+
+      <!-- Visual Echo Comfort Gauge -->
+      <div class="gauge-box">
+        <div class="gauge-head">
+          <span><strong>Voice &amp; Dinner-Party Echo (RT60):</strong> <span id="g-echo-txt">—</span></span>
+          <span style="color:#4ade80;">Green zone = Comfortable Living Room (0.40–0.55 s)</span>
+        </div>
+        <div class="gauge-track">
+          <div class="gauge-target" style="left:28.6%; width:21.4%;"></div>
+          <div class="gauge-pin pin-before" id="pin-before" title="Untreated room"></div>
+          <div class="gauge-pin pin-after" id="pin-after" title="With selected treatment"></div>
+        </div>
+        <div class="gauge-labels">
+          <span>0.20 s (Dry studio)</span>
+          <span style="color:#94a3b8;">■ Gray pin = Untreated · <span style="color:#38bdf8;">■ Blue pin = Selected treatment</span></span>
+          <span>0.90 s (Echoey hall)</span>
+        </div>
+      </div>
 
       <div class="metrics">
         <div class="mbox"><div class="lbl">Worst Bass Boom @ Seat</div><div class="val" id="m-boom">—</div><div class="d" id="m-boom-d">—</div></div>
-        <div class="mbox"><div class="lbl">Bass Evenness</div><div class="val" id="m-even">—</div><div class="d" id="m-even-d">—</div></div>
-        <div class="mbox"><div class="lbl">Voice &amp; Dinner-Party Echo</div><div class="val" id="m-rt60">—</div><div class="d" id="m-rt60-d">—</div></div>
-        <div class="mbox"><div class="lbl">Estimated Budget</div><div class="val" id="m-cost">—</div><div class="d" id="m-zb" style="color:var(--accent)">—</div></div>
+        <div class="mbox"><div class="lbl">Bass Smoothness</div><div class="val" id="m-even">—</div><div class="d" id="m-even-d">—</div></div>
+        <div class="mbox"><div class="lbl">Estimated Budget</div><div class="val" id="m-cost">—</div><div class="d" id="m-area" style="color:var(--muted)">—</div></div>
       </div>
 
-      <div class="freq-row" id="freqs"><span style="font-size:0.84rem; color:var(--muted);">Inspect Bass Frequency:</span></div>
-      <canvas id="cv" width="840" height="440"></canvas>
+      <!-- View Mode & Plain-English Frequency Selector -->
+      <div class="toolbar">
+        <div class="btn-row" id="freqs"></div>
+        <div class="btn-row">
+          <button class="vbtn active" id="mode-side" onclick="setMode('side')">Side-by-Side (Before vs. After)</button>
+          <button class="vbtn" id="mode-diff" onclick="setMode('diff')">Where It Got Quieter (Δ dB)</button>
+        </div>
+      </div>
+
+      <!-- Heatmaps -->
+      <div class="maps-grid" id="maps-grid">
+        <div class="map-card" id="card-before">
+          <div class="map-title"><span>Untreated Room (Before)</span><span id="t-before" style="color:var(--muted)"></span></div>
+          <canvas id="cv-before" width="520" height="340"></canvas>
+        </div>
+        <div class="map-card" id="card-after">
+          <div class="map-title"><span id="lbl-after">With Treatment (After)</span><span id="t-after" style="color:var(--accent)"></span></div>
+          <canvas id="cv-after" width="520" height="340"></canvas>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span><strong style="color:#f59e0b">━━</strong> Active Acoustic Panels</span>
+        <span><strong style="color:#a78bfa">▢</strong> Thick Rug</span>
+        <span><strong style="color:#5eead4">■</strong> 3D Sofa</span>
+        <span><strong style="color:#22d3ee">★</strong> Speaker</span>
+        <span><strong style="color:#4ade80">●</strong> Your Seat</span>
+        <span><strong style="color:#facc15">◆</strong> Best €0 Free Seat</span>
+      </div>
+    </div>
+
+    <!-- Before vs After Bass Peak Bar Chart -->
+    <div class="card">
+      <h2>2. Bass Loudness at Your Seat Across Frequencies (Lower = Less Boom)</h2>
+      <canvas id="cv-bars" width="1040" height="240" style="background:#0b1220; border:1px solid var(--border); padding:6px;"></canvas>
     </div>
 
     <div class="card">
-      <h2 style="font-size:1.05rem; margin-bottom:8px;">Run QuietRoom on Your Own Living Room (1 Command)</h2>
-      <p style="color:var(--muted); font-size:0.9rem;">Everything runs locally on your laptop via Docker — no C++ compiling required, and optional 100% local Ollama vision keeps your room photos off the cloud.</p>
+      <h2>Run QuietRoom on Your Own Living Room (1 Command)</h2>
+      <p style="color:var(--muted); font-size:0.9rem;">Runs privately on your laptop via Docker — includes phone Wi-Fi photo upload, local Ollama option, window open/tilted leakage, and full 3D `deal.II` physics verification.</p>
       <pre>git clone https://github.com/BeginnerCoderEurope/quietroom.git
 cd quietroom
 docker compose up --build
 # Open http://localhost:8765</pre>
-      <p style="font-size:0.86rem; color:var(--muted);">Source code, benchmarks, and physics validation log on <a href="https://github.com/BeginnerCoderEurope/quietroom">GitHub</a>.</p>
+      <p style="font-size:0.86rem; color:var(--muted);">Full source code, 6 example rooms, and validation benchmarks on <a href="https://github.com/BeginnerCoderEurope/quietroom">GitHub</a>.</p>
     </div>
   </main>
 
   <script>
-    let DATA = null, PRESET = 'wood_slat', FREQ = '60';
+    let DATA = null, PRESET = 'wood_slat', FREQ = '90', MODE = 'side';
+    const FREQ_LABELS = {
+      '40': '40 Hz · Deep Sub',
+      '60': '60 Hz · Room Boom',
+      '80': '80 Hz · Bass Guitar',
+      '90': '90 Hz · Kick Drum',
+      '110': '110 Hz · Deep Voice',
+      '130': '130 Hz · Warmth',
+    };
 
     function inferno(t) {
       t = Math.max(0, Math.min(1, t));
       return `rgb(${Math.round(255*Math.min(1,Math.max(0,1.8*t-0.1)))},${Math.round(255*Math.pow(t,1.7))},${Math.round(255*Math.sin(Math.PI*Math.pow(t,0.7))*0.75)})`;
     }
 
-    function render() {
-      const p = DATA.presets[PRESET];
-      const h = p.headline;
-      document.getElementById('m-boom').textContent = `${h.after_boom_db} dB @ ${h.after_boom_hz} Hz`;
-      document.getElementById('m-boom-d').textContent = `${h.delta_boom_db >= 0 ? '+' : ''}${h.delta_boom_db} dB vs untreated`;
-      document.getElementById('m-even').textContent = `±${h.after_evenness_pm_db} dB`;
-      document.getElementById('m-even-d').textContent = `${h.delta_evenness_db >= 0 ? '+' : ''}${h.delta_evenness_db} dB smoother`;
-      document.getElementById('m-rt60').textContent = `${h.after_rt60_s.toFixed(2)} s`;
-      document.getElementById('m-rt60-d').textContent = `${h.delta_rt60_s >= 0 ? '+' : ''}${h.delta_rt60_s.toFixed(2)} s (target 0.40–0.55 s)`;
-      document.getElementById('m-cost').textContent = `€${p.est_cost_eur} (${p.total_area_m2} m²)`;
+    // Diverging improvement palette: negative delta (quieter!) = vivid green; 0 = dark slate; positive = soft coral
+    function diffColor(deltaDb) {
+      const lim = 4.0;
+      const t = Math.max(-1, Math.min(1, deltaDb / lim));
+      if (t < 0) {
+        const g = -t;
+        return `rgb(${Math.round(22*(1-g)+34*g)},${Math.round(33*(1-g)+197*g)},${Math.round(52*(1-g)+94*g)})`;
+      } else {
+        const r = t;
+        return `rgb(${Math.round(22*(1-r)+239*r)},${Math.round(33*(1-r)+68*r)},${Math.round(52*(1-r)+68*r)})`;
+      }
+    }
 
-      const hm = p.heatmaps[FREQ];
-      const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+    function setMode(m) {
+      MODE = m;
+      document.getElementById('mode-side').classList.toggle('active', m === 'side');
+      document.getElementById('mode-diff').classList.toggle('active', m === 'diff');
+      document.getElementById('card-before').style.display = m === 'side' ? 'block' : 'none';
+      document.getElementById('maps-grid').classList.toggle('single', m === 'diff');
+      render();
+    }
+
+    function drawOverlay(ctx, hm, w, hh, pad, activeNames) {
+      const xmin = 0, xmax = 5.5, ymin = 0, ymax = 4.2;
+      const toX = x => pad + ((x - xmin) / (xmax - xmin)) * w;
+      const toY = y => pad + (1 - (y - ymin) / (ymax - ymin)) * hh;
+
+      // Room outer walls
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+      ctx.strokeRect(toX(0), toY(ymax), toX(xmax) - toX(0), toY(0) - toY(ymax));
+
+      // Rug outline
+      (DATA.floor_patches || []).forEach(r => {
+        ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+        const x0 = toX(r.origin_m[0]), y0 = toY(r.origin_m[1] + r.size_m[1]);
+        const rw = toX(r.origin_m[0] + r.size_m[0]) - x0, rh = toY(r.origin_m[1]) - y0;
+        ctx.strokeRect(x0, y0, rw, rh);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ddd6fe'; ctx.font = 'bold 11px system-ui';
+        ctx.fillText('Rug', x0 + 6, y0 + 14);
+      });
+
+      // Sofa box
+      (DATA.furniture || []).forEach(f => {
+        const x0 = toX(f.origin_m[0]), y0 = toY(f.origin_m[1] + f.size_m[1]);
+        const fw = toX(f.origin_m[0] + f.size_m[0]) - x0, fh = toY(f.origin_m[1]) - y0;
+        ctx.fillStyle = '#0f766e'; ctx.fillRect(x0, y0, fw, fh);
+        ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 1.8; ctx.strokeRect(x0, y0, fw, fh);
+        ctx.fillStyle = '#f0fdfa'; ctx.font = 'bold 11px system-ui';
+        ctx.fillText('Sofa', x0 + fw/2 - 13, y0 + fh/2 + 4);
+      });
+
+      // Wall patches: window, door, and glowing ACTIVE acoustic panels!
+      (DATA.wall_patches || []).forEach(wp => {
+        const isActive = activeNames.includes(wp.name);
+        if (wp.material === 'glass_window') {
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 5;
+        } else if (wp.material === 'wood_door') {
+          ctx.strokeStyle = '#b45309'; ctx.lineWidth = 5;
+        } else if (isActive) {
+          ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 7;
+        } else {
+          return;
+        }
+        ctx.beginPath();
+        if (wp.wall_axis === 'x') {
+          ctx.moveTo(toX(wp.wall_coord_m), toY(wp.u_origin_m));
+          ctx.lineTo(toX(wp.wall_coord_m), toY(wp.u_origin_m + wp.width_m));
+        } else {
+          ctx.moveTo(toX(wp.u_origin_m), toY(wp.wall_coord_m));
+          ctx.lineTo(toX(wp.u_origin_m + wp.width_m), toY(wp.wall_coord_m));
+        }
+        ctx.stroke();
+      });
+
+      // Speaker
+      DATA.sources.forEach(s => {
+        const x = toX(s.position_m[0]), y = toY(s.position_m[1]);
+        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.29); ctx.fill();
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.fillStyle = '#cffafe'; ctx.font = 'bold 11px system-ui'; ctx.fillText('Speaker', x + 9, y + 4);
+      });
+
+      // User's listening seat
+      const seat = DATA.probes[0];
+      if (seat) {
+        const x = toX(seat.position_m[0]), y = toY(seat.position_m[1]);
+        ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 6.29); ctx.fill();
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.fillStyle = '#dcfce7'; ctx.font = 'bold 11px system-ui'; ctx.fillText('Your Seat', x - 58, y - 9);
+      }
+
+      // Best free €0 seat
+      if (DATA.zero_budget && DATA.zero_budget.best_zero_budget_seat) {
+        const pos = DATA.zero_budget.best_zero_budget_seat.position_m;
+        const x = toX(pos[0]), y = toY(pos[1]);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10.5px system-ui'; ctx.fillText('Best €0 Seat', x + 9, y + 4);
+      }
+    }
+
+    function drawSingleMap(canvasId, hm, colorFn, footerText, activeNames) {
+      const cv = document.getElementById(canvasId), ctx = cv.getContext('2d');
       ctx.clearRect(0, 0, cv.width, cv.height);
       const rows = hm.spl_grid.length, cols = hm.spl_grid[0].length;
-      const pad = 28, w = cv.width - 2*pad, hh = cv.height - 2*pad;
-      const cw = w / cols, ch = hh / rows, span = Math.max(hm.max_db - hm.min_db, 1);
-
+      const pad = 26, w = cv.width - 2*pad, hh = cv.height - 2*pad - 12;
+      const cw = w / cols, ch = hh / rows;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const v = hm.spl_grid[r][c];
-          ctx.fillStyle = v === null ? '#334155' : inferno((v - hm.min_db) / span);
-          ctx.fillRect(pad + c*cw, pad + (rows - 1 - r)*ch, cw + 0.6, ch + 0.6);
+          ctx.fillStyle = v === null ? '#1e293b' : colorFn(r, c, v);
+          ctx.fillRect(pad + c*cw, pad + (rows - 1 - r)*ch, cw + 0.7, ch + 0.7);
         }
       }
-      const xmin = hm.xs[0], xmax = hm.xs[hm.xs.length - 1], ymin = hm.ys[0], ymax = hm.ys[hm.ys.length - 1];
-      const toXY = (px, py) => [pad + ((px - xmin)/(xmax - xmin))*w, pad + (1 - (py - ymin)/(ymax - ymin))*hh];
-      DATA.sources.forEach(s => { const [x,y] = toXY(s.position_m[0], s.position_m[1]); ctx.fillStyle='#22d3ee'; ctx.beginPath(); ctx.arc(x,y,7,0,6.29); ctx.fill(); });
-      DATA.probes.forEach(pr => { const [x,y] = toXY(pr.position_m[0], pr.position_m[1]); ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.arc(x,y,6,0,6.29); ctx.fill(); });
-      ctx.fillStyle = '#cbd5e1'; ctx.font = '13px system-ui';
-      ctx.fillText(`${p.label} @ ${FREQ} Hz · Range: ${hm.min_db}–${hm.max_db} dB · Gray = Sofa · Cyan = Speaker · Green = Seat`, pad, cv.height - 8);
+      drawOverlay(ctx, hm, w, hh, pad, activeNames);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '11.5px system-ui';
+      ctx.fillText(footerText, pad, cv.height - 6);
+    }
+
+    function drawBars(basePreset, curPreset) {
+      const cv = document.getElementById('cv-bars'), ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const fs = DATA.demo_freqs_hz.map(f => String(Math.round(f)));
+      const bVals = fs.map(f => basePreset.seat_spl_by_freq[f]);
+      const cVals = fs.map(f => curPreset.seat_spl_by_freq[f]);
+      const minV = Math.floor(Math.min(...bVals, ...cVals) - 4);
+      const maxV = Math.ceil(Math.max(...bVals, ...cVals) + 3);
+      const padL = 52, padR = 20, padT = 24, padB = 34;
+      const w = cv.width - padL - padR, h = cv.height - padT - padB;
+      const yOf = v => padT + (1 - (v - minV) / Math.max(maxV - minV, 1)) * h;
+      const grpW = w / fs.length;
+
+      // Grid lines
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+      for (let k = 0; k <= 3; k++) {
+        const y = padT + (k / 3) * h;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + w, y); ctx.stroke();
+        const lbl = Math.round(maxV - (k / 3) * (maxV - minV));
+        ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText(`${lbl} dB`, 6, y + 4);
+      }
+
+      fs.forEach((f, i) => {
+        const cx = padL + i * grpW + grpW * 0.5;
+        const bw = Math.min(34, grpW * 0.28);
+        const yB = yOf(bVals[i]), yC = yOf(cVals[i]);
+
+        // Highlight active frequency column
+        if (f === FREQ) {
+          ctx.fillStyle = 'rgba(56,189,248,0.09)';
+          ctx.fillRect(padL + i * grpW + 4, padT, grpW - 8, h);
+        }
+
+        // Untreated bar
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(cx - bw - 3, yB, bw, padT + h - yB);
+        // Treated bar
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(cx + 3, yC, bw, padT + h - yC);
+
+        // Delta badge above bars
+        const d = cVals[i] - bVals[i];
+        if (PRESET !== 'untreated') {
+          ctx.fillStyle = d <= 0 ? '#4ade80' : '#f87171';
+          ctx.font = 'bold 11.5px system-ui';
+          ctx.fillText(`${d >= 0 ? '+' : ''}${d.toFixed(1)} dB`, cx - 22, Math.min(yB, yC) - 6);
+        }
+
+        ctx.fillStyle = f === FREQ ? '#7dd3fc' : '#cbd5e1';
+        ctx.font = f === FREQ ? 'bold 12px system-ui' : '11.5px system-ui';
+        ctx.fillText(FREQ_LABELS[f] || `${f} Hz`, cx - 44, cv.height - 10);
+      });
+
+      ctx.fillStyle = '#94a3b8'; ctx.font = '11.5px system-ui';
+      ctx.fillText('■ Gray = Untreated    ■ Blue = Selected Treatment', padL, 14);
+    }
+
+    function render() {
+      const base = DATA.presets['untreated'];
+      const cur = DATA.presets[PRESET];
+      const h = cur.headline;
+
+      // Update echo gauge (scale 0.20s -> 0.90s)
+      const toPct = s => Math.max(2, Math.min(98, ((s - 0.20) / 0.70) * 100));
+      document.getElementById('pin-before').style.left = `${toPct(h.before_rt60_s)}%`;
+      document.getElementById('pin-after').style.left = `${toPct(h.after_rt60_s)}%`;
+      const pctDrop = Math.round(100 * (h.before_rt60_s - h.after_rt60_s) / h.before_rt60_s);
+      document.getElementById('g-echo-txt').innerHTML = PRESET === 'untreated'
+        ? `<strong>${h.before_rt60_s.toFixed(2)} s</strong> (slightly echoey)`
+        : `<strong>${h.before_rt60_s.toFixed(2)} s → ${h.after_rt60_s.toFixed(2)} s</strong> (<span style="color:#4ade80">${pctDrop}% less echo</span>)`;
+
+      document.getElementById('m-boom').textContent = `${h.after_boom_db} dB @ ${h.after_boom_hz} Hz`;
+      document.getElementById('m-boom-d').textContent = `${h.delta_boom_db >= 0 ? '+' : ''}${h.delta_boom_db} dB vs untreated (${h.before_boom_db} dB)`;
+      document.getElementById('m-even').textContent = `±${h.after_evenness_pm_db} dB`;
+      document.getElementById('m-even-d').textContent = `${h.delta_evenness_db >= 0 ? '+' : ''}${h.delta_evenness_db} dB smoother across bass`;
+      document.getElementById('m-cost').textContent = `€${cur.est_cost_eur}`;
+      document.getElementById('m-area').textContent = cur.total_area_m2 > 0 ? `${cur.total_area_m2} m² of active panels` : 'Baseline untreated room';
+
+      const hmBase = base.heatmaps[FREQ];
+      const hmCur = cur.heatmaps[FREQ];
+      // LOCKED color scale from untreated room so brightness drop is 100% honest!
+      const vmin = hmBase.min_db, vmax = hmBase.max_db, span = Math.max(vmax - vmin, 1);
+
+      if (MODE === 'side') {
+        document.getElementById('t-before').textContent = `Scale locked: ${vmin}–${vmax} dB`;
+        document.getElementById('lbl-after').textContent = cur.label;
+        document.getElementById('t-after').textContent = `Peak ${hmCur.max_db} dB (was ${hmBase.max_db} dB)`;
+        drawSingleMap('cv-before', hmBase, (r, c, v) => inferno((v - vmin) / span),
+          `Bright yellow = loud bass buildup · Dark = quiet`, []);
+        drawSingleMap('cv-after', hmCur, (r, c, v) => inferno((v - vmin) / span),
+          `Same color scale — dimmer hot spots = real bass reduction`, cur.treated_names || []);
+      } else {
+        let minD = 0;
+        for (let r = 0; r < hmCur.spl_grid.length; r++)
+          for (let c = 0; c < hmCur.spl_grid[0].length; c++)
+            if (hmCur.spl_grid[r][c] !== null && hmBase.spl_grid[r][c] !== null)
+              minD = Math.min(minD, hmCur.spl_grid[r][c] - hmBase.spl_grid[r][c]);
+        document.getElementById('lbl-after').textContent = `Improvement Map (Δ dB) — ${cur.label}`;
+        document.getElementById('t-after').textContent = `Best spot: ${minD.toFixed(1)} dB quieter`;
+        drawSingleMap('cv-after', hmCur, (r, c, v) => diffColor(v - hmBase.spl_grid[r][c]),
+          `Bright Green = up to -4 dB quieter · Dark Slate = unchanged · Red = slightly louder`, cur.treated_names || []);
+      }
+
+      drawBars(base, cur);
     }
 
     async function boot() {
@@ -125,22 +402,23 @@ docker compose up --build
       DATA = await r.json();
       if (DATA.zero_budget && DATA.zero_budget.best_zero_budget_seat) {
         const d = (DATA.zero_budget.best_zero_budget_seat.worst_bass_boom_db - DATA.zero_budget.current_seat.worst_bass_boom_db).toFixed(1);
-        document.getElementById('m-zb').textContent = `€0 Seat Move saves ${Math.abs(d)} dB`;
+        document.getElementById('zb-pill').textContent = `Free €0 Tip: Moving your seat cuts boom by ${Math.abs(d)} dB`;
       }
       const pWrap = document.getElementById('presets');
       Object.entries(DATA.presets).forEach(([id, p]) => {
         const b = document.createElement('button');
         b.className = 'pbtn' + (id === PRESET ? ' active' : '');
-        b.innerHTML = `<div class="t">${p.label}</div><div class="s">€${p.est_cost_eur} · Echo ${p.headline.after_rt60_s.toFixed(2)} s</div>`;
+        b.innerHTML = `<div class="t">${p.label}</div><div class="s">€${p.est_cost_eur} · Echo ${p.headline.after_rt60_s.toFixed(2)} s (${p.headline.delta_boom_db >= 0 ? '+' : ''}${p.headline.delta_boom_db} dB peak)</div>`;
         b.onclick = () => { PRESET = id; document.querySelectorAll('.pbtn').forEach(x => x.classList.remove('active')); b.classList.add('active'); render(); };
         pWrap.appendChild(b);
       });
       const fWrap = document.getElementById('freqs');
       DATA.demo_freqs_hz.forEach(f => {
+        const key = String(Math.round(f));
         const b = document.createElement('button');
-        b.className = 'fbtn' + (String(f) === FREQ ? ' active' : '');
-        b.textContent = `${f} Hz`;
-        b.onclick = () => { FREQ = String(f); document.querySelectorAll('.fbtn').forEach(x => x.classList.remove('active')); b.classList.add('active'); render(); };
+        b.className = 'fbtn' + (key === FREQ ? ' active' : '');
+        b.textContent = FREQ_LABELS[key] || `${key} Hz`;
+        b.onclick = () => { FREQ = key; document.querySelectorAll('.fbtn').forEach(x => x.classList.remove('active')); b.classList.add('active'); render(); };
         fWrap.appendChild(b);
       });
       render();
