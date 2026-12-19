@@ -9,8 +9,13 @@
 
 > **[Try the zero-install interactive demo in your browser →](https://beginnercodereurope.github.io/quietroom/)**
 
+### What QuietRoom Models (3D Room → Acoustic Wave Field)
+
+![3D cutaway model of the pitched-roof living room](docs/images/room-3d-model.png)
+*Example 3D room model ([`examples/gable_living_room/room.json`](examples/gable_living_room/room.json)): pitched gable roof (2.2 → 3.4 m), subtracted 3D upholstered sofa, imprinted floor rug, glass window, wood door, candidate acoustic panel zones, loudspeaker, and listening seat.*
+
 ![Ear-height SPL heatmap before and after acoustic treatment](docs/images/heatmap-before-after-xy.png)
-*Real `deal.II` 3D Helmholtz FEM simulation of a pitched-roof living room (5.5 m × 4.2 m, with 3D sofa cutout): ear-height sound pressure before treatment, after adding side-wall absorbers, and the verified Δ dB reduction.*
+*Resulting `deal.II` 3D Helmholtz FEM ear-height sound pressure map for the room above: before treatment, after adding side-wall absorbers, and the verified Δ dB reduction (gray cutout = 3D sofa).*
 
 ---
 
