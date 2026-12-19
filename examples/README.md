@@ -1,15 +1,50 @@
-# QuietRoom Example Rooms
+# QuietRoom Example Rooms — Visual Gallery
 
-Six schema-validated room archetypes demonstrating QuietRoom across flat, sloped (`shed`), pitched (`gable`), and non-rectangular (`L-shaped`) geometries.
+Six schema-validated room archetypes demonstrating how QuietRoom models **non-rectangular L-shapes, sloped (`shed`) & pitched (`gable`) roofs, bare concrete lofts, and compact cubic rooms** — and shows the exact before-and-after impact of wood-slat panels, bass traps, rugs, and seat moves before you buy anything.
 
-| Example | Dimensions & Roof | Acoustic Challenge | Best Pipeline Feature |
-| --- | --- | --- | --- |
-| [`gable_living_room/`](gable_living_room/room.json) | 5.5 × 4.2 m, pitched gable (2.2–3.4 m) | Sloped-roof modes + side-wall bass boom | Flagship room matching README heatmaps & live GitHub Pages demo |
-| [`l_shaped_open_plan/`](l_shaped_open_plan/room.json) | 6.8 × 5.2 m L-shape, flat (2.7 m) | Coupled-volume bass + dinner-party echo | Non-rectangular polygon mesher + Eyring $RT_{60}$ |
-| [`attic_shed_office/`](attic_shed_office/room.json) | 4.4 × 3.4 m, single-slope shed (1.85–3.1 m) | Video-call echo + asymmetric vertical modes | Shed-roof mesher + `wood_slat_panel` wall treatment |
-| [`concrete_minimalist_loft/`](concrete_minimalist_loft/room.json) | 6.0 × 4.5 m, flat (3.0 m), bare concrete | Severe parallel-wall flutter echo + $RT_{60} > 1\text{ s}$ | Household object recommender (curtains, rug, wall panels) |
-| [`small_cubic_bedroom/`](small_cubic_bedroom/room.json) | 3.6 × 3.4 × 2.6 m near-cubic | Overlapping axial modes (~48–50 Hz bass pile-up) | Option A (€0 Best Listening Seat) + corner bass traps |
-| [`basement_media_den/`](basement_media_den/room.json) | 5.2 × 3.8 × 2.3 m concrete basement | Hybrid deep bass boom + muddy karaoke vocals | Hybrid FEM/ROM (30–150 Hz) + Eyring $RT_{60}$ (250 Hz–4 kHz) |
+---
+
+### 1. Pitched Gable Living Room ([`gable_living_room/room.json`](gable_living_room/room.json))
+*Flagship room matching the README 3D heatmaps and [live GitHub Pages demo](https://beginnercodereurope.github.io/quietroom/).*
+
+![Pitched Gable Living Room Preview](gable_living_room/preview.png)
+
+---
+
+### 2. L-Shaped Open-Plan Living + Dining ([`l_shaped_open_plan/room.json`](l_shaped_open_plan/room.json))
+*Non-rectangular 6-vertex floor polygon where flat shoebox calculators fail — targets dinner-party chatter echo and coupled-volume bass.*
+
+![L-Shaped Open-Plan Preview](l_shaped_open_plan/preview.png)
+
+---
+
+### 3. Sloped-Ceiling Attic Home Office ([`attic_shed_office/room.json`](attic_shed_office/room.json))
+*Single-slope `shed` roof (1.85 → 3.1 m) — wood-slat accent wall drops speech echo by **42%** right into the DIN 18041 comfort band.*
+
+![Attic Shed Office Preview](attic_shed_office/preview.png)
+
+---
+
+### 4. Concrete Minimalist Loft ([`concrete_minimalist_loft/room.json`](concrete_minimalist_loft/room.json))
+*Bare concrete walls and large glass windows (`RT60 = 1.11 s` untreated) — dramatic reduction in flutter echo and reverberation.*
+
+![Concrete Minimalist Loft Preview](concrete_minimalist_loft/preview.png)
+
+---
+
+### 5. Small Near-Cubic Bedroom ([`small_cubic_bedroom/room.json`](small_cubic_bedroom/room.json))
+*Compact 3.6 × 3.4 × 2.6 m room with overlapping ~48–50 Hz axial bass modes — ideal showcase for **Option A (€0 Best Listening Seat)** + corner bass traps.*
+
+![Small Cubic Bedroom Preview](small_cubic_bedroom/preview.png)
+
+---
+
+### 6. Concrete Basement Media / Karaoke Den ([`basement_media_den/room.json`](basement_media_den/room.json))
+*Low 2.3 m concrete ceiling — balances deep bass punch (30–150 Hz `deal.II` FEM/ROM) with vocal clarity (250 Hz–4 kHz Eyring $RT_{60}$).*
+
+![Basement Media Den Preview](basement_media_den/preview.png)
+
+---
 
 ## Try Any Example in 4 Commands
 
@@ -30,3 +65,5 @@ python3 -m meshing.build_room \
 # 4. Run deal.II 3D Helmholtz FEM solver
 ./solver/build/quietroom_solver data/03_meshes/attic_shed_office/simulation.json
 ```
+
+*(Re-generate all 6 preview cards anytime via `python3 -m examples.render_example_previews`.)*
