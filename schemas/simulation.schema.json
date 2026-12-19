@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quietroom.local/schemas/simulation.schema.json",
+  "title": "QuietRoom Solver Simulation Config",
+  "description": "Mesh-agnostic configuration for the deal.II Helmholtz/eigenmode solver.",
+  "type": "object",
+  "required": ["case_name", "mesh_path", "materials_path", "mode", "output_dir"],
+  "properties": {
+    "case_name": { "type": "string", "minLength": 1 },
+    "mesh_path": { "type": "string", "minLength": 1 },
+    "materials_path": { "type": "string", "minLength": 1 },
+    "output_dir": { "type": "string", "minLength": 1 },
+    "mode": {
+      "type": "string",
+      "enum": ["helmholtz_sweep", "eigenmodes"]
+    },
+    "fe_degree": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 1
+    },
+    "linear_solver": {
+      "type": "string",
+      "enum": ["auto", "umfpack", "gmres"],
+      "default": "auto",
+      "description": "Linear solver backend: 'umfpack' (direct), 'gmres' (GMRES+ILU iterative for >15k DoFs), or 'auto'."
+    },
+    "frequencies_hz": {
+      "type": "array",
+      "items": { "type": "number", "exclusiveMinimum": 0 },
+      "description": "Explicit frequencies (Hz) for helmholtz_sweep."
+    },
+    "num_eigenmodes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 15,
+      "description": "Number of lowest eigenmodes to compute when mode == eigenmodes."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "position_m", "volume_velocity_m3_s"],
+        "properties": {
+          "id": { "type": "string" },
+          "position_m": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "volume_velocity_m3_s": { "type": "number", "exclusiveMinimum": 0 },
+          "gaussian_sigma_m": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 0.15,
+            "description": "Regularization radius for point source in FEM."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "position_m"],
+        "properties": {
+          "id": { "type": "string" },
+          "position_m": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "export": {
+      "type": "object",
+      "properties": {
+        "write_vtu": { "type": "boolean", "default": true },
+        "export_rom_snapshots": { "type": "boolean", "default": false }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

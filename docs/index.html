@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuietRoom — Physics-Based Room Acoustics Demo</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --alt: #263349; --border: #334155;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --good: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; }
+    .hero {
+      max-width: 1100px; margin: 0 auto; padding: 40px 20px 20px; text-align: center;
+    }
+    .hero h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); margin-bottom: 10px; }
+    .hero p { color: var(--muted); max-width: 720px; margin: 0 auto 18px; font-size: 1.02rem; }
+    .badge-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+    .badge { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); border-radius: 999px; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px 50px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .pbtn {
+      text-align: left; background: var(--alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 12px; cursor: pointer;
+    }
+    .pbtn.active { border-color: var(--accent); background: rgba(56,189,248,0.15); }
+    .pbtn .t { font-weight: 700; font-size: 0.9rem; }
+    .pbtn .s { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .mbox { background: var(--alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .mbox .lbl { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
+    .mbox .val { font-size: 1.3rem; font-weight: 700; margin-top: 3px; }
+    .mbox .d { font-size: 0.8rem; color: var(--good); }
+    .freq-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .fbtn { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.82rem; }
+    .fbtn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    canvas { width: 100%; height: auto; display: block; background: #0b1220; border-radius: 10px; border: 1px solid var(--border); }
+    pre { background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; font-size: 0.86rem; color: #7dd3fc; margin: 10px 0; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <h1>QuietRoom <span style="color:var(--accent)">Interactive Demo</span></h1>
+    <p>Turn photos of your living room into a 3D physics-based acoustic simulation — test wood-slat panels, bass traps, and seat moves before you buy anything.</p>
+    <div class="badge-row">
+      <span class="badge">Real 3D Wave Physics (deal.II FEM)</span>
+      <span class="badge">Zero Install Browser Preview</span>
+      <span class="badge">Runs Privately on Your Laptop via Docker</span>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <div class="card">
+      <h2 style="font-size:1.05rem; margin-bottom:10px;">Try a Real Pitched-Roof Living Room (5.5 m × 4.2 m)</h2>
+      <div class="preset-grid" id="presets"></div>
+
+      <div class="metrics">
+        <div class="mbox"><div class="lbl">Worst Bass Boom @ Seat</div><div class="val" id="m-boom">—</div><div class="d" id="m-boom-d">—</div></div>
+        <div class="mbox"><div class="lbl">Bass Evenness</div><div class="val" id="m-even">—</div><div class="d" id="m-even-d">—</div></div>
+        <div class="mbox"><div class="lbl">Voice &amp; Dinner-Party Echo</div><div class="val" id="m-rt60">—</div><div class="d" id="m-rt60-d">—</div></div>
+        <div class="mbox"><div class="lbl">Estimated Budget</div><div class="val" id="m-cost">—</div><div class="d" id="m-zb" style="color:var(--accent)">—</div></div>
+      </div>
+
+      <div class="freq-row" id="freqs"><span style="font-size:0.84rem; color:var(--muted);">Inspect Bass Frequency:</span></div>
+      <canvas id="cv" width="840" height="440"></canvas>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:1.05rem; margin-bottom:8px;">Run QuietRoom on Your Own Living Room (1 Command)</h2>
+      <p style="color:var(--muted); font-size:0.9rem;">Everything runs locally on your laptop via Docker — no C++ compiling required, and optional 100% local Ollama vision keeps your room photos off the cloud.</p>
+      <pre>git clone https://github.com/BeginnerCoderEurope/quietroom.git
+cd quietroom
+docker compose up --build
+# Open http://localhost:8765</pre>
+      <p style="font-size:0.86rem; color:var(--muted);">Source code, benchmarks, and physics validation log on <a href="https://github.com/BeginnerCoderEurope/quietroom">GitHub</a>.</p>
+    </div>
+  </main>
+
+  <script>
+    let DATA = null, PRESET = 'wood_slat', FREQ = '60';
+
+    function inferno(t) {
+      t = Math.max(0, Math.min(1, t));
+      return `rgb(${Math.round(255*Math.min(1,Math.max(0,1.8*t-0.1)))},${Math.round(255*Math.pow(t,1.7))},${Math.round(255*Math.sin(Math.PI*Math.pow(t,0.7))*0.75)})`;
+    }
+
+    function render() {
+      const p = DATA.presets[PRESET];
+      const h = p.headline;
+      document.getElementById('m-boom').textContent = `${h.after_boom_db} dB @ ${h.after_boom_hz} Hz`;
+      document.getElementById('m-boom-d').textContent = `${h.delta_boom_db >= 0 ? '+' : ''}${h.delta_boom_db} dB vs untreated`;
+      document.getElementById('m-even').textContent = `±${h.after_evenness_pm_db} dB`;
+      document.getElementById('m-even-d').textContent = `${h.delta_evenness_db >= 0 ? '+' : ''}${h.delta_evenness_db} dB smoother`;
+      document.getElementById('m-rt60').textContent = `${h.after_rt60_s.toFixed(2)} s`;
+      document.getElementById('m-rt60-d').textContent = `${h.delta_rt60_s >= 0 ? '+' : ''}${h.delta_rt60_s.toFixed(2)} s (target 0.40–0.55 s)`;
+      document.getElementById('m-cost').textContent = `€${p.est_cost_eur} (${p.total_area_m2} m²)`;
+
+      const hm = p.heatmaps[FREQ];
+      const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const rows = hm.spl_grid.length, cols = hm.spl_grid[0].length;
+      const pad = 28, w = cv.width - 2*pad, hh = cv.height - 2*pad;
+      const cw = w / cols, ch = hh / rows, span = Math.max(hm.max_db - hm.min_db, 1);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const v = hm.spl_grid[r][c];
+          ctx.fillStyle = v === null ? '#334155' : inferno((v - hm.min_db) / span);
+          ctx.fillRect(pad + c*cw, pad + (rows - 1 - r)*ch, cw + 0.6, ch + 0.6);
+        }
+      }
+      const xmin = hm.xs[0], xmax = hm.xs[hm.xs.length - 1], ymin = hm.ys[0], ymax = hm.ys[hm.ys.length - 1];
+      const toXY = (px, py) => [pad + ((px - xmin)/(xmax - xmin))*w, pad + (1 - (py - ymin)/(ymax - ymin))*hh];
+      DATA.sources.forEach(s => { const [x,y] = toXY(s.position_m[0], s.position_m[1]); ctx.fillStyle='#22d3ee'; ctx.beginPath(); ctx.arc(x,y,7,0,6.29); ctx.fill(); });
+      DATA.probes.forEach(pr => { const [x,y] = toXY(pr.position_m[0], pr.position_m[1]); ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.arc(x,y,6,0,6.29); ctx.fill(); });
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '13px system-ui';
+      ctx.fillText(`${p.label} @ ${FREQ} Hz · Range: ${hm.min_db}–${hm.max_db} dB · Gray = Sofa · Cyan = Speaker · Green = Seat`, pad, cv.height - 8);
+    }
+
+    async function boot() {
+      const r = await fetch('./demo_data.json');
+      DATA = await r.json();
+      if (DATA.zero_budget && DATA.zero_budget.best_zero_budget_seat) {
+        const d = (DATA.zero_budget.best_zero_budget_seat.worst_bass_boom_db - DATA.zero_budget.current_seat.worst_bass_boom_db).toFixed(1);
+        document.getElementById('m-zb').textContent = `€0 Seat Move saves ${Math.abs(d)} dB`;
+      }
+      const pWrap = document.getElementById('presets');
+      Object.entries(DATA.presets).forEach(([id, p]) => {
+        const b = document.createElement('button');
+        b.className = 'pbtn' + (id === PRESET ? ' active' : '');
+        b.innerHTML = `<div class="t">${p.label}</div><div class="s">€${p.est_cost_eur} · Echo ${p.headline.after_rt60_s.toFixed(2)} s</div>`;
+        b.onclick = () => { PRESET = id; document.querySelectorAll('.pbtn').forEach(x => x.classList.remove('active')); b.classList.add('active'); render(); };
+        pWrap.appendChild(b);
+      });
+      const fWrap = document.getElementById('freqs');
+      DATA.demo_freqs_hz.forEach(f => {
+        const b = document.createElement('button');
+        b.className = 'fbtn' + (String(f) === FREQ ? ' active' : '');
+        b.textContent = `${f} Hz`;
+        b.onclick = () => { FREQ = String(f); document.querySelectorAll('.fbtn').forEach(x => x.classList.remove('active')); b.classList.add('active'); render(); };
+        fWrap.appendChild(b);
+      });
+      render();
+    }
+    boot();
+  </script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+{
+  "$comment": "Single source of truth for QuietRoom acoustic material properties across perception/, meshing/, solver/, rom/, and optimization/ (ISS-30).",
+  "octave_bands_hz": [125, 250, 500, 1000, 2000, 4000],
+  "default_fallback": "painted_gypsum",
+  "materials": {
+    "hardwood_floor": {
+      "fem": {
+        "model": "normalized_admittance",
+        "normalized_admittance": { "real": 0.01, "imag": 0.0 }
+      },
+      "octave_absorption_alpha": [0.15, 0.11, 0.10, 0.07, 0.06, 0.07],
+      "uncertainty_prior": { "real": [0.005, 0.025], "imag": [-0.01, 0.01] }
+    },
+    "painted_gypsum": {
+      "fem": {
+        "model": "normalized_admittance",
+        "normalized_admittance": { "real": 0.015, "imag": 0.0 }
+      },
+      "octave_absorption_alpha": [0.29, 0.10, 0.05, 0.04, 0.07, 0.09],
+      "uncertainty_prior": { "real": [0.005, 0.045], "imag": [-0.03, 0.03] }
+    },
+    "brick_concrete": {
+      "fem": {
+        "model": "normalized_admittance",
+        "normalized_admittance": { "real": 0.005, "imag": 0.0 }
+      },
+      "octave_absorption_alpha": [0.02, 0.02, 0.03, 0.04, 0.05, 0.05]
+    },
+    "glass_window": {
+      "fem": {
+        "model": "normalized_admittance",
+        "normalized_admittance": { "real": 0.03, "imag": 0.0 }
+      },
+      "octave_absorption_alpha": [0.18, 0.06, 0.04, 0.03, 0.02, 0.02],
+      "uncertainty_prior": { "real": [0.015, 0.060], "imag": [-0.03, 0.03] }
+    },
+    "heavy_curtains": {
+      "fem": {
+        "model": "porous_efm",
+        "porous_efm": { "flow_resistivity_pa_s_m2": 12000.0, "thickness_m": 0.04 }
+      },
+      "octave_absorption_alpha": [0.14, 0.35, 0.55, 0.72, 0.70, 0.65]
+    },
+    "wood_door": {
+      "fem": {
+        "model": "normalized_admittance",
+        "normalized_admittance": { "real": 0.02, "imag": 0.0 }
+      },
+      "octave_absorption_alpha": [0.14, 0.10, 0.06, 0.08, 0.10, 0.10],
+      "uncertainty_prior": { "real": [0.010, 0.040], "imag": [-0.02, 0.02] }
+    },
+    "timber_roof": {
+      "fem": {
+        "model": "normalized_admittance",
+        "normalized_admittance": { "real": 0.025, "imag": 0.0 }
+      },
+      "octave_absorption_alpha": [0.15, 0.11, 0.10, 0.07, 0.06, 0.07],
+      "uncertainty_prior": { "real": [0.010, 0.060], "imag": [-0.04, 0.04] }
+    },
+    "carpet_thick": {
+      "fem": {
+        "model": "porous_efm",
+        "porous_efm": { "flow_resistivity_pa_s_m2": 30000.0, "thickness_m": 0.02 }
+      },
+      "octave_absorption_alpha": [0.08, 0.24, 0.57, 0.69, 0.71, 0.73],
+      "uncertainty_prior": { "sigma_scale": [0.6, 1.5], "thickness_scale": [0.7, 1.4] }
+    },
+    "upholstered_sofa": {
+      "fem": {
+        "model": "porous_efm",
+        "porous_efm": { "flow_resistivity_pa_s_m2": 15000.0, "thickness_m": 0.35 }
+      },
+      "octave_absorption_alpha": [0.45, 0.60, 0.75, 0.80, 0.80, 0.75],
+      "uncertainty_prior": { "sigma_scale": [0.6, 1.6], "thickness_scale": [0.7, 1.3] }
+    },
+    "acoustic_panel_5cm": {
+      "fem": {
+        "model": "porous_efm",
+        "porous_efm": { "flow_resistivity_pa_s_m2": 20000.0, "thickness_m": 0.05 }
+      },
+      "octave_absorption_alpha": [0.25, 0.65, 0.90, 0.95, 0.95, 0.92]
+    },
+    "bass_trap_10cm": {
+      "fem": {
+        "model": "porous_efm",
+        "porous_efm": { "flow_resistivity_pa_s_m2": 10000.0, "thickness_m": 0.10 }
+      },
+      "octave_absorption_alpha": [0.55, 0.85, 0.95, 0.95, 0.95, 0.92]
+    },
+    "wood_slat_panel": {
+      "fem": {
+        "model": "slotted_resonant",
+        "slotted_resonant": {
+          "open_area_ratio": 0.35,
+          "slat_thickness_m": 0.012,
+          "slot_width_m": 0.013,
+          "backing_flow_resistivity_pa_s_m2": 15000.0,
+          "backing_thickness_m": 0.045
+        }
+      },
+      "octave_absorption_alpha": [0.22, 0.58, 0.85, 0.90, 0.80, 0.72]
+    }
+  }
+}

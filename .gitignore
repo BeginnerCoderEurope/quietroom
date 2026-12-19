@@ -1,0 +1,40 @@
+# QuietRoom .gitignore
+
+# Pipeline data & large acoustic datasets (MeshRIR, RAF, meshes, FEM/ROM outputs)
+data/
+
+# C++ solver build directory & compiled artifacts
+solver/build/
+*.o
+*.so
+*.a
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Test & linter caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Personal study report (local only)
+report.md
+
+# Local secrets & environment files
+.env
+.env.*
+
+# Editor / OS artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

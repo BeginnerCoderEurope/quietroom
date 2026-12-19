@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quietroom.local/schemas/materials.schema.json",
+  "title": "QuietRoom Acoustic Materials Map",
+  "description": "Maps Gmsh Physical Surface IDs (deal.II boundary_ids) to acoustic boundary impedance models.",
+  "type": "object",
+  "required": ["air", "boundaries"],
+  "properties": {
+    "air": {
+      "type": "object",
+      "required": ["speed_of_sound_m_s", "density_kg_m3"],
+      "properties": {
+        "speed_of_sound_m_s": { "type": "number", "exclusiveMinimum": 0, "default": 343.0 },
+        "density_kg_m3": { "type": "number", "exclusiveMinimum": 0, "default": 1.204 },
+        "attenuation_alpha_np_per_m_hz": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Optional linear air-absorption coefficient for lossy complex wavenumber."
+        }
+      },
+      "additionalProperties": false
+    },
+    "boundaries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["physical_id", "name", "model"],
+        "properties": {
+          "physical_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Gmsh Physical Surface ID mapped to deal.II boundary_id."
+          },
+          "name": { "type": "string", "minLength": 1 },
+          "material_class": { "type": "string" },
+          "model": {
+            "type": "string",
+            "enum": ["rigid", "normalized_admittance", "frequency_table", "porous_efm", "slotted_resonant"]
+          },
+          "normalized_admittance": {
+            "type": "object",
+            "description": "Dimensionless specific acoustic admittance beta = rho0*c0 / Z_s = real + i*imag.",
+            "required": ["real", "imag"],
+            "properties": {
+              "real": { "type": "number", "minimum": 0 },
+              "imag": { "type": "number" }
+            },
+            "additionalProperties": false
+          },
+          "frequency_table": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["freq_hz", "admittance_real", "admittance_imag"],
+              "properties": {
+                "freq_hz": { "type": "number", "exclusiveMinimum": 0 },
+                "admittance_real": { "type": "number", "minimum": 0 },
+                "admittance_imag": { "type": "number" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "porous_efm": {
+            "type": "object",
+            "description": "Parameters for extended-reaction / empirical porous absorber models.",
+            "required": ["flow_resistivity_pa_s_m2", "thickness_m"],
+            "properties": {
+              "flow_resistivity_pa_s_m2": { "type": "number", "exclusiveMinimum": 0 },
+              "thickness_m": { "type": "number", "exclusiveMinimum": 0 }
+            },
+            "additionalProperties": false
+          },
+          "slotted_resonant": {
+            "type": "object",
+            "description": "Slotted/wood-slat Helmholtz resonant panel backed by a porous layer (ISS-41).",
+            "required": ["open_area_ratio", "slat_thickness_m", "slot_width_m", "backing_flow_resistivity_pa_s_m2", "backing_thickness_m"],
+            "properties": {
+              "open_area_ratio": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+              "slat_thickness_m": { "type": "number", "exclusiveMinimum": 0 },
+              "slot_width_m": { "type": "number", "exclusiveMinimum": 0 },
+              "backing_flow_resistivity_pa_s_m2": { "type": "number", "exclusiveMinimum": 0 },
+              "backing_thickness_m": { "type": "number", "exclusiveMinimum": 0 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

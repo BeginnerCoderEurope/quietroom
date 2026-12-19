@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quietroom.local/schemas/room.schema.json",
+  "title": "QuietRoom Semantic 3D Room Geometry",
+  "description": "Canonical handoff contract from Tier 1 (perception/) to Tier 2 (meshing/). All dimensions in meters.",
+  "type": "object",
+  "required": ["room_name", "footprint_m", "roof"],
+  "properties": {
+    "room_name": { "type": "string", "minLength": 1 },
+    "mesh_element_size_m": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 0.35,
+      "description": "Target tetrahedral edge length in meters (<= c0 / (6 * f_max))."
+    },
+    "footprint_m": {
+      "type": "array",
+      "minItems": 3,
+      "description": "Ordered 2D CCW polygon vertices [x, y] in meters defining the floor.",
+      "items": {
+        "type": "array",
+        "items": { "type": "number" },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "default_materials": {
+      "type": "object",
+      "properties": {
+        "floor": { "type": "string", "default": "hardwood_floor" },
+        "walls": { "type": "string", "default": "painted_gypsum" },
+        "roof": { "type": "string", "default": "painted_gypsum" }
+      },
+      "additionalProperties": false
+    },
+    "wall_construction": {
+      "type": "string",
+      "enum": ["drywall", "brick_concrete", "unknown"],
+      "default": "unknown",
+      "description": "Optional user wall-backing prior (ADR 002) to tighten ROM material uncertainty."
+    },
+    "material_confidence": {
+      "type": "object",
+      "description": "Per-surface VLM material confidence in [0, 1] (used by rom/uncertainty_bounds.py).",
+      "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+    },
+    "roof": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["flat", "shed", "gable"] },
+        "height_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Ceiling height for flat roofs (m)."
+        },
+        "eaves_height_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Low wall height for shed or gable roofs (m)."
+        },
+        "ridge_height_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Peak height for shed or gable roofs (m)."
+        },
+        "slope_axis": {
+          "type": "string",
+          "enum": ["x", "y"],
+          "default": "y",
+          "description": "Axis along which the roof height varies."
+        }
+      },
+      "additionalProperties": false
+    },
+    "floor_patches": {
+      "type": "array",
+      "description": "Acoustically thin 2D patches (carpets, rugs) imprinted onto z=0.",
+      "items": {
+        "type": "object",
+        "required": ["name", "material", "origin_m", "size_m"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "material": { "type": "string", "minLength": 1 },
+          "origin_m": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "size_m": {
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "treatable": { "type": "boolean", "default": false }
+        },
+        "additionalProperties": false
+      }
+    },
+    "wall_patches": {
+      "type": "array",
+      "description": "2D patches on vertical walls: windows, doors, or candidate acoustic panel zones.",
+      "items": {
+        "type": "object",
+        "required": ["name", "material", "wall_axis", "wall_coord_m", "u_origin_m", "z_origin_m", "width_m", "height_m"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "material": { "type": "string", "minLength": 1 },
+          "wall_axis": {
+            "type": "string",
+            "enum": ["x", "y"],
+            "description": "Normal axis of the wall ('x' for x=const walls, 'y' for y=const walls)."
+          },
+          "wall_coord_m": { "type": "number", "description": "Coordinate of the wall plane along wall_axis (m)." },
+          "u_origin_m": { "type": "number", "description": "Start coordinate along the wall's horizontal tangent axis (m)." },
+          "z_origin_m": { "type": "number", "minimum": 0, "description": "Bottom elevation of the patch (m)." },
+          "width_m": { "type": "number", "exclusiveMinimum": 0 },
+          "height_m": { "type": "number", "exclusiveMinimum": 0 },
+          "treatable": {
+            "type": "boolean",
+            "default": false,
+            "description": "True if optimization/ may place an acoustic panel on this patch."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "furniture": {
+      "type": "array",
+      "description": "Large 3D solid/porous volumes (sofas, beds, bookshelves) subtracted from the air volume.",
+      "items": {
+        "type": "object",
+        "required": ["name", "material", "origin_m", "size_m"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "material": { "type": "string", "minLength": 1 },
+          "origin_m": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "size_m": {
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "position_m"],
+        "properties": {
+          "id": { "type": "string" },
+          "position_m": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "volume_velocity_m3_s": { "type": "number", "default": 0.001 },
+          "gaussian_sigma_m": { "type": "number", "default": 0.2 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "position_m"],
+        "properties": {
+          "id": { "type": "string" },
+          "position_m": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

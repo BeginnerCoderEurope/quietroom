@@ -1,0 +1,11 @@
+.git/
+data/
+solver/build/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.*
+docs/
+research/

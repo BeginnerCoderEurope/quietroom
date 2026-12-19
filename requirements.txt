@@ -1,0 +1,25 @@
+# QuietRoom Python dependencies (Python >= 3.10)
+# Install with: pip install -r requirements.txt
+
+# --- Core Numerics, ROM & Signal Processing (rom/, optimization/, app/, tests/) ---
+numpy>=1.24
+scipy>=1.11
+
+# --- Visualization & Heatmaps (optimization/, rom/, perception/) ---
+matplotlib>=3.7
+
+# --- Contracts & VLM Perception API (schemas/, perception/) ---
+jsonschema>=4.20
+requests>=2.31
+
+# --- Optional Python Packages ---
+# gmsh>=4.12    # Optional if using system `gmsh` CLI (apt install gmsh)
+# vtk>=9.1      # Only needed for optimization/render_heatmaps.py (app/server.py uses pure-Python VTU reader)
+
+# --- Non-Python System Dependencies (install via OS package manager) ---
+# Ubuntu/Debian: sudo apt install libdeal.ii-dev nlohmann-json3-dev gmsh cmake g++
+#   - deal.II >= 9.4 (compiled with UMFPACK & complex support) for solver/
+#   - nlohmann-json3-dev (nlohmann_json CMake package) for solver/
+#   - CMake >= 3.16 and a C++17 compiler (matches solver/CMakeLists.txt)
+#   - gmsh >= 4.12 CLI for meshing/
+#   - ParaView (optional) for interactive 3D inspection of .vtu results

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quietroom"
+version = "0.1.0"
+description = "Physics-based room acoustics simulation (deal.II FEM + Greedy RBM + VLM perception)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.11",
+    "matplotlib>=3.7",
+    "jsonschema>=4.20",
+    "requests>=2.31",
+]
+
+[tool.setuptools.packages.find]
+include = ["quietroom_common*", "perception*", "meshing*", "rom*", "optimization*", "app*"]

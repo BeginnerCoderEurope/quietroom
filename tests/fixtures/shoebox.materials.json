@@ -1,0 +1,69 @@
+{
+  "air": {
+    "speed_of_sound_m_s": 343.0,
+    "density_kg_m3": 1.204,
+    "attenuation_alpha_np_per_m_hz": 0.0
+  },
+  "boundaries": [
+    {
+      "physical_id": 1,
+      "name": "floor",
+      "material_class": "painted_gypsum_reference",
+      "model": "normalized_admittance",
+      "normalized_admittance": {
+        "real": 0.01,
+        "imag": 0.0
+      }
+    },
+    {
+      "physical_id": 2,
+      "name": "ceiling",
+      "material_class": "painted_gypsum_reference",
+      "model": "normalized_admittance",
+      "normalized_admittance": {
+        "real": 0.01,
+        "imag": 0.0
+      }
+    },
+    {
+      "physical_id": 3,
+      "name": "wall_x0",
+      "material_class": "painted_gypsum_reference",
+      "model": "normalized_admittance",
+      "normalized_admittance": {
+        "real": 0.01,
+        "imag": 0.0
+      }
+    },
+    {
+      "physical_id": 4,
+      "name": "wall_x1",
+      "material_class": "painted_gypsum_reference",
+      "model": "normalized_admittance",
+      "normalized_admittance": {
+        "real": 0.01,
+        "imag": 0.0
+      }
+    },
+    {
+      "physical_id": 5,
+      "name": "wall_y0",
+      "material_class": "painted_gypsum_reference",
+      "model": "normalized_admittance",
+      "normalized_admittance": {
+        "real": 0.01,
+        "imag": 0.0
+      }
+    },
+    {
+      "physical_id": 6,
+      "name": "wall_y1",
+      "material_class": "painted_gypsum_reference",
+      "model": "normalized_admittance",
+      "normalized_admittance": {
+        "real": 0.01,
+        "imag": 0.0
+      }
+    }
+  ]
+}
