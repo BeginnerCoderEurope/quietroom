@@ -42,14 +42,17 @@ struct BoundaryMaterial
 {
   types::boundary_id id = 0;
   std::string        name;
-  std::string        model; // "rigid", "normalized_admittance", "frequency_table", "porous_efm", "slotted_resonant"
+  std::string        model; // "rigid", "normalized_admittance", "frequency_table", "porous_efm", "slotted_resonant", "radiation_aperture"
   std::complex<double> const_admittance{0.0, 0.0};
   std::vector<std::pair<double, std::complex<double>>> freq_table;
-  double flow_resistivity = 0.0;
-  double thickness_m      = 0.0;
-  double open_area_ratio  = 0.35;
-  double slat_thickness_m = 0.012;
-  double slot_width_m     = 0.013;
+  double flow_resistivity   = 0.0;
+  double thickness_m        = 0.0;
+  double open_area_ratio    = 0.35;
+  double slat_thickness_m   = 0.012;
+  double slot_width_m       = 0.013;
+  double effective_radius_m = 0.85;
+  double gap_depth_m        = 0.0;
+  double gap_width_m        = 0.12;
 
   std::complex<double> evaluate_admittance(const double freq_hz,
                                            const double rho0,
@@ -120,6 +123,27 @@ struct BoundaryMaterial
         const std::complex<double> Z_back = Zc * (std::cosh(gd) / std::sinh(gd));
 
         return (rho0 * c0) / (Z_slat + Z_back);
+      }
+
+    if (model == "radiation_aperture" && open_area_ratio > 0.0 && effective_radius_m > 0.0)
+      {
+        // Open or tilted (Kipp) window radiating into exterior half-space
+        const double omega = 2.0 * numbers::PI * freq_hz;
+        const double k0    = omega / c0;
+        const double x     = k0 * effective_radius_m;
+        const double r1    = (x * x) / (2.0 + x * x);
+        const double x1    = ((8.0 / (3.0 * numbers::PI)) * x) / (1.0 + (16.0 / (3.0 * numbers::PI * numbers::PI)) * x * x);
+        const std::complex<double> Z_rad = rho0 * c0 * std::complex<double>(r1, x1);
+
+        std::complex<double> Z_slit(0.0, 0.0);
+        if (open_area_ratio < 0.999 && gap_depth_m > 0.0 && gap_width_m > 0.0)
+          {
+            const double eta    = 1.81e-5;
+            const double t_eff  = gap_depth_m + 0.85 * gap_width_m;
+            const double r_visc = std::sqrt(2.0 * omega * rho0 * eta) * (gap_depth_m / gap_width_m + 2.0);
+            Z_slit = std::complex<double>(r_visc / open_area_ratio, (omega * rho0 * t_eff) / open_area_ratio);
+          }
+        return (rho0 * c0) / (Z_slit + Z_rad);
       }
 
     return {0.0, 0.0};
@@ -367,6 +391,14 @@ private:
             bm.slot_width_m     = sr.at("slot_width_m").get<double>();
             bm.flow_resistivity = sr.at("backing_flow_resistivity_pa_s_m2").get<double>();
             bm.thickness_m      = sr.at("backing_thickness_m").get<double>();
+          }
+        else if (bm.model == "radiation_aperture")
+          {
+            const auto &ra        = b.at("radiation_aperture");
+            bm.open_area_ratio    = ra.at("open_area_ratio").get<double>();
+            bm.effective_radius_m = ra.at("effective_radius_m").get<double>();
+            bm.gap_depth_m        = ra.at("gap_depth_m").get<double>();
+            bm.gap_width_m        = ra.at("gap_width_m").get<double>();
           }
         boundary_materials[bm.id] = bm;
       }

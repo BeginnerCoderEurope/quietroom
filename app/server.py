@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
+from scipy.io import wavfile
 from scipy.spatial import cKDTree
 
 BASE = Path(__file__).resolve().parents[1]
@@ -33,6 +34,7 @@ BASE = Path(__file__).resolve().parents[1]
 from optimization.rt60_midhigh import PAIN_POINT_ROUTING, check_flutter_echo, compute_room_geometry, evaluate_rt60
 from perception.validate_room import validate_room
 from quietroom_common.materials import MATERIAL_CATALOG
+from research.benchmarks.smartphone_measure import farinas_deconvolve, generate_exponential_sweep, octave_band_rt60
 from rom.pod_galerkin import compute_domain_rms_spl, evaluate_admittance, load_snapshots, solve_rom
 from rom.uncertainty_bounds import fast_rom_spl_curve, sample_uncertain_materials
 
@@ -53,47 +55,158 @@ MOBILE_UPLOAD_HTML = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>QuietRoom — Phone Photo Upload</title>
+  <title>QuietRoom — Phone Capture (Photos &amp; Acoustic Sweeps)</title>
   <style>
-    body { background: #0f172a; color: #f1f5f9; font-family: system-ui, sans-serif; padding: 20px; max-width: 480px; margin: auto; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 18px; }
-    h1 { font-size: 1.25rem; margin-bottom: 6px; }
-    p { color: #94a3b8; font-size: 0.9rem; margin-bottom: 14px; }
-    input[type=file] { width: 100%; padding: 12px; background: #0f172a; border: 1px dashed #38bdf8; border-radius: 10px; color: #e2e8f0; margin-bottom: 14px; }
-    button { width: 100%; padding: 13px; border: 0; border-radius: 10px; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 1rem; cursor: pointer; }
-    #msg { margin-top: 12px; font-size: 0.9rem; color: #4ade80; }
+    body { background: #0f172a; color: #f1f5f9; font-family: system-ui, sans-serif; padding: 16px; max-width: 520px; margin: auto; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    h1 { font-size: 1.25rem; margin-bottom: 4px; }
+    h2 { font-size: 1.0rem; margin-bottom: 8px; color: #7dd3fc; }
+    p { color: #94a3b8; font-size: 0.86rem; margin-bottom: 10px; }
+    input[type=file], input[type=text] { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; color: #e2e8f0; margin-bottom: 10px; box-sizing: border-box; font-size: 0.9rem; }
+    input[type=file] { border-style: dashed; border-color: #38bdf8; }
+    button { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 0.95rem; cursor: pointer; margin-bottom: 8px; }
+    .btn-rec { background: #ef4444; color: #fff; }
+    .btn-rec.recording { background: #f59e0b; color: #0f172a; }
+    .btn-sec { background: #334155; color: #f1f5f9; }
+    audio { width: 100%; margin: 6px 0 10px; }
+    .msg { margin-top: 8px; font-size: 0.86rem; }
+    .res-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 0.84rem; display: none; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>QuietRoom Photo Handoff</h1>
-    <p>Select 1–5 living-room photos from your phone. They transfer directly over your local Wi-Fi to your laptop — nothing is sent to any cloud unless you choose a Cloud AI provider on your laptop.</p>
-    <input id="files" type="file" accept="image/*" multiple />
-    <button onclick="upload()">Send Photos to Laptop</button>
-    <div id="msg"></div>
+    <h1>QuietRoom Phone Capture</h1>
+    <p>Transfers directly over your home Wi-Fi to your laptop — nothing leaves your local network.</p>
   </div>
+
+  <div class="card">
+    <h2>1. Send Room Photos (1–5 shots)</h2>
+    <input id="files" type="file" accept="image/*" multiple />
+    <button onclick="uploadPhotos()">Send Photos to Laptop</button>
+    <div id="msg-photo" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Acoustic Sweep &amp; Room Calibration (ISS-21 – ISS-26)</h2>
+    <p><strong>Step A:</strong> Play the test sweep through your living-room speaker (or download it to play on another device):</p>
+    <audio controls src="/api/sweep.wav"></audio>
+    <a href="/api/sweep.wav" download="quietroom_sweep.wav" style="color:#38bdf8; font-size:0.84rem; display:inline-block; margin-bottom:12px;">Download quietroom_sweep.wav</a>
+
+    <p><strong>Step B:</strong> Tag this spot (e.g. <code>iss21_rep1</code>, <code>corner_1</code>, <code>sofa_seat</code>):</p>
+    <input id="sweep-label" type="text" value="sofa_seat" placeholder="Spot label (e.g. iss21_rep1)" />
+
+    <button id="btn-rec" class="btn-rec" onclick="toggleRecord()">Record Live Sweep (Raw Mic, AGC Off)</button>
+    <p style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">Or upload a <code>.wav</code> file recorded with your phone's voice recorder app:</p>
+    <input id="wav-file" type="file" accept=".wav,audio/wav" />
+    <button class="btn-sec" onclick="uploadWavFile()">Upload &amp; Analyze .wav Recording</button>
+
+    <div id="msg-audio" class="msg"></div>
+    <div id="res-audio" class="res-box"></div>
+  </div>
+
   <script>
-    async function upload() {
+    async function uploadPhotos() {
       const inp = document.getElementById('files');
-      const msg = document.getElementById('msg');
-      if (!inp.files.length) { msg.style.color='#fbbf24'; msg.textContent='Please choose 1–5 photos first.'; return; }
+      const msg = document.getElementById('msg-photo');
+      if (!inp.files.length) { msg.style.color='#fbbf24'; msg.textContent='Choose 1–5 photos first.'; return; }
       msg.style.color='#38bdf8'; msg.textContent='Sending ' + inp.files.length + ' photo(s)...';
       const photos = [];
       for (const f of Array.from(inp.files).slice(0, 5)) {
-        const b64 = await new Promise((res) => {
-          const r = new FileReader();
-          r.onload = () => res(r.result.split(',')[1]);
-          r.readAsDataURL(f);
-        });
+        const b64 = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.readAsDataURL(f); });
         photos.push({ name: f.name, data_b64: b64 });
       }
-      const r = await fetch('/api/upload-photos', {
+      const r = await fetch('/api/upload-photos', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ photos }) });
+      const d = await r.json();
+      if (r.ok) { msg.style.color='#4ade80'; msg.textContent='Sent ' + d.saved.length + ' photo(s) to laptop!'; }
+      else { msg.style.color='#f87171'; msg.textContent='Upload failed: ' + (d.error || 'unknown error'); }
+    }
+
+    function encodeWavPcm16(samples, sampleRate) {
+      const buf = new ArrayBuffer(44 + samples.length * 2);
+      const v = new DataView(buf);
+      const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      ws(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); ws(8, 'WAVE');
+      ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true); ws(36, 'data'); v.setUint32(40, samples.length * 2, true);
+      let off = 44;
+      for (let i = 0; i < samples.length; i++, off += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      return new Uint8Array(buf);
+    }
+
+    function bytesToB64(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return btoa(bin);
+    }
+
+    async function sendAudioB64(b64, label) {
+      const msg = document.getElementById('msg-audio');
+      const box = document.getElementById('res-audio');
+      msg.style.color='#38bdf8'; msg.textContent='Uploading & running Farina deconvolution...';
+      const r = await fetch('/api/upload-audio', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ photos })
+        body: JSON.stringify({ label, data_b64: b64 })
       });
       const d = await r.json();
-      if (r.ok) { msg.style.color='#4ade80'; msg.textContent='Sent ' + d.saved.length + ' photo(s)! You can return to your laptop.'; }
-      else { msg.style.color='#f87171'; msg.textContent='Upload failed: ' + (d.error || 'unknown error'); }
+      if (!r.ok) { msg.style.color='#f87171'; msg.textContent='Error: ' + (d.error || 'failed'); return; }
+      msg.style.color='#4ade80'; msg.textContent='Saved ' + d.filename + ' & analyzed!';
+      box.style.display = 'block';
+      box.innerHTML =
+        '<div><strong>Measured Speech RT60:</strong> ' + d.rt60_speech_mid_s + ' s</div>' +
+        '<div><strong>Top Bass Peaks (&lt;200 Hz):</strong> ' + d.bass_peaks_hz.map(p => p.freq_hz + ' Hz (' + p.rel_db + ' dB)').join(', ') + '</div>' +
+        '<div style="color:#94a3b8; margin-top:4px;">Octave RT60 (s): ' + Object.entries(d.octave_rt60_s).map(([k,v]) => k + 'Hz=' + v).join(' · ') + '</div>';
+    }
+
+    async function uploadWavFile() {
+      const inp = document.getElementById('wav-file');
+      const msg = document.getElementById('msg-audio');
+      if (!inp.files.length) { msg.style.color='#fbbf24'; msg.textContent='Select a .wav file first.'; return; }
+      const label = document.getElementById('sweep-label').value.trim() || inp.files[0].name.replace(/\.wav$/i, '');
+      const buf = new Uint8Array(await inp.files[0].arrayBuffer());
+      await sendAudioB64(bytesToB64(buf), label);
+    }
+
+    let recCtx = null, recStream = null, recNode = null, recChunks = [];
+    async function toggleRecord() {
+      const btn = document.getElementById('btn-rec');
+      const msg = document.getElementById('msg-audio');
+      if (!recCtx) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          msg.style.color='#fbbf24';
+          msg.textContent='Browser mic capture requires HTTPS or localhost. Record a .wav with your Voice Recorder app and upload it below!';
+          return;
+        }
+        try {
+          recStream = await navigator.mediaDevices.getUserMedia({
+            audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false }
+          });
+          recCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+          const src = recCtx.createMediaStreamSource(recStream);
+          recNode = recCtx.createScriptProcessor(4096, 1, 1);
+          recChunks = [];
+          recNode.onaudioprocess = e => recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+          src.connect(recNode); recNode.connect(recCtx.destination);
+          btn.classList.add('recording'); btn.textContent = 'Stop Recording & Analyze';
+          msg.style.color='#fbbf24'; msg.textContent='Recording raw audio (AGC off)... play the sweep now!';
+        } catch (err) {
+          msg.style.color='#f87171'; msg.textContent='Mic permission denied or unavailable: ' + err.message;
+        }
+      } else {
+        const sr = recCtx.sampleRate;
+        recNode.disconnect(); recStream.getTracks().forEach(t => t.stop()); await recCtx.close();
+        recCtx = null;
+        btn.classList.remove('recording'); btn.textContent = 'Record Live Sweep (Raw Mic, AGC Off)';
+        const total = recChunks.reduce((a, c) => a + c.length, 0);
+        const merged = new Float32Array(total);
+        let off = 0; for (const c of recChunks) { merged.set(c, off); off += c.length; }
+        const wavBytes = encodeWavPcm16(merged, sr);
+        const label = document.getElementById('sweep-label').value.trim() || 'live_sweep';
+        await sendAudioB64(bytesToB64(wavBytes), label);
+      }
     }
   </script>
 </body>
@@ -176,8 +289,71 @@ class QuietRoomBackend:
 
         # ISS-38: Phone upload directory & local LAN info
         self.upload_dir = BASE / "data/01_inputs/phone_uploads"
+        self.audio_dir = BASE / "data/01_inputs/phone_sweeps"
+        self.sweep_dir = BASE / "data/01_inputs/smartphone_sweep"
         self.lan_ip = detect_lan_ip()
         self.port = 8765
+
+    def ensure_sweep_files(self) -> tuple[Path, Path]:
+        """Ensure Farina exponential sweep WAV + inverse filter exist on disk."""
+        wav_p = self.sweep_dir / "quietroom_sweep.wav"
+        inv_p = self.sweep_dir / "quietroom_inv_filter.npy"
+        if not wav_p.exists() or not inv_p.exists():
+            self.sweep_dir.mkdir(parents=True, exist_ok=True)
+            fs = 48000
+            sweep, inv = generate_exponential_sweep(f_start=20.0, f_end=4000.0, duration_s=5.0, fs=fs)
+            wavfile.write(wav_p, fs, np.int16(np.clip(sweep, -1.0, 1.0) * 32767))
+            np.save(inv_p, inv)
+        return wav_p, inv_p
+
+    def process_uploaded_audio(self, label: str, raw_wav: bytes) -> dict:
+        """Save uploaded phone sweep .wav, deconvolve IR, and extract RT60 + bass peaks."""
+        self.audio_dir.mkdir(parents=True, exist_ok=True)
+        safe_label = "".join(c if c.isalnum() or c in "-_" else "_" for c in (label or "sweep"))[:48]
+        out_wav = self.audio_dir / f"{safe_label}.wav"
+        out_wav.write_bytes(raw_wav)
+
+        _, inv_p = self.ensure_sweep_files()
+        inv = np.load(inv_p)
+        fs, rec = wavfile.read(out_wav)
+        if rec.ndim > 1:
+            rec = rec.mean(axis=1)
+        rec_f = rec.astype(np.float64) / max(float(np.max(np.abs(rec))), 1.0)
+
+        ir = farinas_deconvolve(rec_f, inv, fs=fs, ir_duration_s=1.2)
+        oct_rt = octave_band_rt60(ir, fs=fs)
+        mid_vals = [oct_rt[b] for b in ("500", "1000", "2000") if oct_rt.get(b) is not None]
+        rt_mid = round(sum(mid_vals) / len(mid_vals), 3) if mid_vals else None
+
+        # Top 3 bass magnitude peaks in 25-200 Hz
+        n_fft = max(len(ir), 16384)
+        spec = np.abs(np.fft.rfft(ir, n=n_fft))
+        freqs = np.fft.rfftfreq(n_fft, d=1.0 / fs)
+        mask = (freqs >= 25.0) & (freqs <= 200.0)
+        f_bass = freqs[mask]
+        db_bass = 20.0 * np.log10(np.maximum(spec[mask], 1e-12))
+        db_bass -= float(np.median(db_bass))
+        peaks = []
+        for idx in range(1, len(db_bass) - 1):
+            if db_bass[idx] > db_bass[idx - 1] and db_bass[idx] >= db_bass[idx + 1]:
+                peaks.append((float(db_bass[idx]), float(f_bass[idx])))
+        peaks.sort(reverse=True)
+        selected_peaks = []
+        for val_db, f_hz in peaks:
+            if all(abs(f_hz - p["freq_hz"]) >= 8.0 for p in selected_peaks):
+                selected_peaks.append({"freq_hz": round(f_hz, 1), "rel_db": round(val_db, 1)})
+            if len(selected_peaks) >= 3:
+                break
+
+        summary = {
+            "filename": out_wav.name,
+            "sample_rate_hz": int(fs),
+            "rt60_speech_mid_s": rt_mid,
+            "octave_rt60_s": oct_rt,
+            "bass_peaks_hz": selected_peaks,
+        }
+        (self.audio_dir / f"{safe_label}_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        return summary
 
     def _compute_sensitivity_questions(self) -> list[dict]:
         """Rank room surfaces by exact adjoint seat sensitivity |d p_seat / d beta_j| (ISS-39)."""
@@ -307,14 +483,18 @@ class QuietRoomBackend:
         thickness_m: float = 0.10,
         flow_res: float = 10000.0,
         panel_material: str = "bass_trap_10cm",
+        window_state: str = "closed",
     ) -> dict:
         mat = json.loads(json.dumps(self.base_mat))
         spec = MATERIAL_CATALOG.get(panel_material)
+        win_key = {"tilted": "tilted_window", "open": "open_window"}.get(window_state)
+        win_spec = MATERIAL_CATALOG.get(win_key) if win_key else None
         for b in mat["boundaries"]:
             if b["physical_id"] in treated_ids:
                 b.pop("normalized_admittance", None)
                 b.pop("porous_efm", None)
                 b.pop("slotted_resonant", None)
+                b.pop("radiation_aperture", None)
                 if spec is not None:
                     b["material_class"] = panel_material
                     b["model"] = spec["model"]
@@ -325,6 +505,16 @@ class QuietRoomBackend:
                     b["material_class"] = f"porous_efm_{int(thickness_m * 100)}cm"
                     b["model"] = "porous_efm"
                     b["porous_efm"] = {"flow_resistivity_pa_s_m2": flow_res, "thickness_m": thickness_m}
+            elif win_spec is not None and (b.get("material_class") == "glass_window" or "window" in b.get("name", "")):
+                b.pop("normalized_admittance", None)
+                b.pop("porous_efm", None)
+                b.pop("slotted_resonant", None)
+                b.pop("radiation_aperture", None)
+                b["material_class"] = win_key
+                b["model"] = win_spec["model"]
+                for k, v in win_spec.items():
+                    if k != "model":
+                        b[k] = json.loads(json.dumps(v))
         return mat
 
     def simulate_rom(
@@ -334,9 +524,12 @@ class QuietRoomBackend:
         thickness_m: float = 0.10,
         cost_per_m2: float = 60.0,
         panel_material: str = "bass_trap_10cm",
+        window_state: str = "closed",
     ) -> dict:
         t0 = time.perf_counter()
-        mat = self.make_treated_materials(treated_ids, thickness_m=thickness_m, panel_material=panel_material)
+        mat = self.make_treated_materials(
+            treated_ids, thickness_m=thickness_m, panel_material=panel_material, window_state=window_state
+        )
 
         # 1. Seat SPL curve across 30-150 Hz
         seat_spl = fast_rom_spl_curve(self.model, self.freqs, mat, probe_id=self.probe_id)
@@ -359,6 +552,26 @@ class QuietRoomBackend:
                 if beta != 0.0:
                     Ar = Ar + (1j * kr * beta) * self.model[f"Br_{bid}"]
         a = np.linalg.solve(Ar, -1j * omega * rho0 * qr)
+
+        # 2b. Exact acoustic power radiated out through window surfaces: P_j = (Re(beta_j)/(2*rho0*c0)) * Re(a^H Br_j a)
+        p_out_win_w = 0.0
+        p_abs_total_w = 0.0
+        for bid in bids:
+            if bid in b_map:
+                beta = evaluate_admittance(b_map[bid], freq_hz, rho0, c0)
+                if beta.real > 0.0:
+                    quad_p2 = float(np.real(np.vdot(a, self.model[f"Br_{bid}"] @ a)))
+                    p_surf = (beta.real / (2.0 * rho0 * c0)) * max(quad_p2, 0.0)
+                    p_abs_total_w += p_surf
+                    if "window" in b_map[bid].get("name", "") or b_map[bid].get("material_class") in ("glass_window", "tilted_window", "open_window"):
+                        # Closed double-glazed window transmits ~1e-3 (-30 dB) of absorbed/incident energy outside
+                        tx_factor = 1.0e-3 if window_state == "closed" else 1.0
+                        p_out_win_w += p_surf * tx_factor
+        lw_out_db = 10.0 * math.log10(max(p_out_win_w, 1.0e-18) / 1.0e-12)
+        spl_out_5m_db = lw_out_db - 10.0 * math.log10(2.0 * math.pi * 5.0 * 5.0)
+        spl_out_10m_db = lw_out_db - 10.0 * math.log10(2.0 * math.pi * 10.0 * 10.0)
+        leak_pct = 100.0 * p_out_win_w / max(p_abs_total_w, 1.0e-18)
+
         p_slice = self.slice_op @ a
         spl_slice = 20.0 * np.log10(np.maximum(np.abs(p_slice) / math.sqrt(2.0), 1e-12) / 20e-6)
         spl_grid = spl_slice.reshape(self.slice_shape)
@@ -373,8 +586,8 @@ class QuietRoomBackend:
         treated_names = [zone_map[pid]["name"] for pid in treated_ids if pid in zone_map]
         total_area = sum(zone_map[pid]["area_m2"] for pid in treated_ids if pid in zone_map)
         air_vol, surfaces, dims = compute_room_geometry(self.room)
-        rt_base = evaluate_rt60(air_vol, surfaces, [], panel_material)
-        rt_after = evaluate_rt60(air_vol, surfaces, treated_names, panel_material)
+        rt_base = evaluate_rt60(air_vol, surfaces, [], panel_material, window_state="closed")
+        rt_after = evaluate_rt60(air_vol, surfaces, treated_names, panel_material, window_state=window_state)
         flutter = check_flutter_echo(self.room, dims, treated_names)
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -408,6 +621,13 @@ class QuietRoomBackend:
                 "schroeder_hz": rt_after["schroeder_crossover_hz"],
                 "flutter": flutter,
             },
+            "window_leakage": {
+                "window_state": window_state,
+                "energy_leaked_pct": round(leak_pct, 1),
+                "radiated_lw_db": round(lw_out_db, 1),
+                "outdoor_spl_5m_db": round(spl_out_5m_db, 1),
+                "outdoor_spl_10m_db": round(spl_out_10m_db, 1),
+            },
             "heatmap": {
                 "xs": self.slice_xs,
                 "ys": self.slice_ys,
@@ -423,10 +643,13 @@ class QuietRoomBackend:
         treated_ids: list[int],
         thickness_m: float = 0.10,
         panel_material: str = "bass_trap_10cm",
+        window_state: str = "closed",
     ) -> dict:
         """One-click full deal.II C++ re-simulation for the currently toggled layout (ISS-16)."""
         t0 = time.perf_counter()
-        mat = self.make_treated_materials(treated_ids, thickness_m=thickness_m, panel_material=panel_material)
+        mat = self.make_treated_materials(
+            treated_ids, thickness_m=thickness_m, panel_material=panel_material, window_state=window_state
+        )
         verify_freqs = [40.0, 60.0, 80.0, 100.0, 120.0, 140.0]
 
         with tempfile.TemporaryDirectory(prefix="quietroom_verify_") as tmp:
@@ -497,6 +720,24 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if self.path == "/api/sweep.wav":
+            wav_p, _ = BACKEND.ensure_sweep_files()
+            raw = wav_p.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if self.path == "/api/uploaded-audio":
+            items = []
+            if BACKEND.audio_dir.exists():
+                for sp in sorted(BACKEND.audio_dir.glob("*_summary.json")):
+                    items.append(json.loads(sp.read_text(encoding="utf-8")))
+            self._send_json({"count": len(items), "recordings": items})
+            return
+
         if self.path == "/api/uploaded-photos":
             files = sorted(p.name for p in BACKEND.upload_dir.glob("*")) if BACKEND.upload_dir.exists() else []
             self._send_json({"count": len(files), "files": files})
@@ -538,6 +779,19 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
             self._send_json({"valid": len(errors) == 0, "errors": errors, "warnings": warnings})
             return
 
+        if self.path == "/api/upload-audio":
+            b64 = data.get("data_b64")
+            if not b64:
+                self._send_json({"error": "No audio data provided"}, status=400)
+                return
+            try:
+                raw_wav = base64.b64decode(b64)
+                res = BACKEND.process_uploaded_audio(str(data.get("label", "sweep")), raw_wav)
+                self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            return
+
         if self.path == "/api/upload-photos":
             photos = data.get("photos", [])
             if not photos:
@@ -560,8 +814,10 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
             thickness_m = float(data.get("thickness_m", 0.10))
             panel_material = str(data.get("panel_material", "bass_trap_10cm"))
             cost_per_m2 = float(data.get("cost_per_m2", 60.0))
+            window_state = str(data.get("window_state", "closed"))
             self._send_json(BACKEND.simulate_rom(
-                treated_ids, freq_hz, thickness_m=thickness_m, cost_per_m2=cost_per_m2, panel_material=panel_material
+                treated_ids, freq_hz, thickness_m=thickness_m, cost_per_m2=cost_per_m2,
+                panel_material=panel_material, window_state=window_state,
             ))
             return
 
@@ -569,7 +825,10 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
             treated_ids = [int(x) for x in data.get("treated_zone_ids", [])]
             thickness_m = float(data.get("thickness_m", 0.10))
             panel_material = str(data.get("panel_material", "bass_trap_10cm"))
-            self._send_json(BACKEND.verify_dealii(treated_ids, thickness_m=thickness_m, panel_material=panel_material))
+            window_state = str(data.get("window_state", "closed"))
+            self._send_json(BACKEND.verify_dealii(
+                treated_ids, thickness_m=thickness_m, panel_material=panel_material, window_state=window_state
+            ))
             return
 
         if self.path == "/api/calibrate-sweep":

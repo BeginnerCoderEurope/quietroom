@@ -37,7 +37,7 @@
           "material_class": { "type": "string" },
           "model": {
             "type": "string",
-            "enum": ["rigid", "normalized_admittance", "frequency_table", "porous_efm", "slotted_resonant"]
+            "enum": ["rigid", "normalized_admittance", "frequency_table", "porous_efm", "slotted_resonant", "radiation_aperture"]
           },
           "normalized_admittance": {
             "type": "object",
@@ -82,6 +82,18 @@
               "slot_width_m": { "type": "number", "exclusiveMinimum": 0 },
               "backing_flow_resistivity_pa_s_m2": { "type": "number", "exclusiveMinimum": 0 },
               "backing_thickness_m": { "type": "number", "exclusiveMinimum": 0 }
+            },
+            "additionalProperties": false
+          },
+          "radiation_aperture": {
+            "type": "object",
+            "description": "Open or tilted (Kipp) window radiating into the exterior half-space.",
+            "required": ["open_area_ratio", "effective_radius_m", "gap_depth_m", "gap_width_m"],
+            "properties": {
+              "open_area_ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "effective_radius_m": { "type": "number", "exclusiveMinimum": 0 },
+              "gap_depth_m": { "type": "number", "minimum": 0 },
+              "gap_width_m": { "type": "number", "exclusiveMinimum": 0 }
             },
             "additionalProperties": false
           }

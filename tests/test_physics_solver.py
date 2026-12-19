@@ -48,6 +48,15 @@ class TestPhysicsSolver(unittest.TestCase):
                         "backing_flow_resistivity_pa_s_m2": 15000.0,
                         "backing_thickness_m": 0.045,
                     }
+                elif b["physical_id"] == 6:
+                    b["model"] = "radiation_aperture"
+                    b.pop("normalized_admittance", None)
+                    b["radiation_aperture"] = {
+                        "open_area_ratio": 0.22,
+                        "effective_radius_m": 0.85,
+                        "gap_depth_m": 0.14,
+                        "gap_width_m": 0.12,
+                    }
             (mesh_dir / "materials.json").write_text(json.dumps(mat, indent=2), encoding="utf-8")
 
         sim = json.loads((mesh_dir / "simulation.json").read_text(encoding="utf-8"))
@@ -116,6 +125,15 @@ class TestPhysicsSolver(unittest.TestCase):
                         "slot_width_m": 0.013,
                         "backing_flow_resistivity_pa_s_m2": 15000.0,
                         "backing_thickness_m": 0.045,
+                    }
+                elif b["physical_id"] == 6:
+                    b["model"] = "radiation_aperture"
+                    b.pop("normalized_admittance", None)
+                    b["radiation_aperture"] = {
+                        "open_area_ratio": 0.22,
+                        "effective_radius_m": 0.85,
+                        "gap_depth_m": 0.14,
+                        "gap_width_m": 0.12,
                     }
             (mesh_dir / "materials.json").write_text(json.dumps(mat, indent=2), encoding="utf-8")
 

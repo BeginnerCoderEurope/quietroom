@@ -4,7 +4,7 @@
 
 [![Live Interactive Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-38bdf8?style=for-the-badge)](https://beginnercodereurope.github.io/quietroom/)
 [![Docker Ready](https://img.shields.io/badge/Run%20Locally-Docker%20Compose-22c55e?style=for-the-badge)](#quick-start-docker-recommended)
-[![Tests](https://img.shields.io/badge/Tests-11%2F11%20Passing-4ade80?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-12%2F12%20Passing-4ade80?style=for-the-badge)](#running-tests)
 [![Physics](https://img.shields.io/badge/Physics-deal.II%20FEM%20%2B%20Greedy%20RBM-6366f1?style=for-the-badge)](#architecture)
 
 > **[Try the zero-install interactive demo in your browser →](https://beginnercodereurope.github.io/quietroom/)**
@@ -50,7 +50,22 @@ Open **[http://localhost:8765](http://localhost:8765)** to:
 
 ![QuietRoom Closed-Loop Physics Architecture](docs/images/architecture-pipeline.svg)
 
-Every cross-tier handoff is enforced by JSON Schema contracts in [`schemas/`](schemas/) and a single unified material database in [`schemas/material_catalog.json`](schemas/material_catalog.json) (supporting Miki porous absorbers and slotted wood-slat Helmholtz resonant panels, verified to `< 1e-8` C++ vs. Python parity).
+Every cross-tier handoff is enforced by JSON Schema contracts in [`schemas/`](schemas/) and a single unified material database in [`schemas/material_catalog.json`](schemas/material_catalog.json) (supporting Miki porous absorbers, slotted wood-slat Helmholtz resonant panels, and open/tilted window `radiation_aperture` leakage — all verified to `< 1e-8` C++ vs. Python parity).
+
+---
+
+## What You Can Optimize
+
+| Optimization Mode | Engine | Speed | What It Solves |
+| --- | --- | :---: | --- |
+| **€0 Best Listening Seat** (`optimization/zero_budget.py`) | Greedy RBM / FEM field | `< 0.5 s` (0 FEM solves) | Finds the least boomy, smoothest ear-height seat in your existing room |
+| **Multi-Criteria Panel Placement** (`optimization/optimize_panels.py`) | Greedy RBM + live enrichment + `deal.II` verify | Milliseconds / combo | Balances seat bass peak, bass flatness, room peak, and € budget across porous, bass-trap & wood-slat zones |
+| **Household Furniture & Object Recommender** (`optimization/recommend_objects.py`) | Adjoint RBM + Eyring $RT_{60}$ + flutter check | `< 1 s` | Ranks bookshelves, wall art/panels, wood-slat panels, rugs, curtains, and corner traps across bass + speech/party/karaoke bands |
+| **Open / Tilted Window Leakage** (`app/server.py`) | Greedy RBM + `radiation_aperture` | `~50 ms` | Compares exact radiated acoustic power ($P_{\text{out}}$) and room $RT_{60}$ across **Closed**, **Tilted (*Kipp*)**, and **Open** window states |
+| **Smartphone Impedance Calibration** (`research/benchmarks/smartphone_measure.py`) | Greedy RBM + Farina ESS | `~1 s` | Fits unknown wall admittances ($\beta_j$) from real phone sweeps (magnitude-only) to tighten `> 80 Hz` accuracy |
+| **Adjoint Material Sensitivity** (`rom/adjoint_enrich.py`) | Adjoint RBM gradients | `< 0.2 s` | Ranks the 1–2 surfaces that matter most at your seat so you only answer high-impact questions |
+
+> **Scope note:** Changing surface materials, panel zones, window state, or listening seats runs in milliseconds on the ROM. Physically changing 3D subtracted furniture or moving the sound source requires a fast (~2–5 s) Gmsh re-mesh + `deal.II` solve.
 
 ---
 

@@ -1,5 +1,7 @@
 """Live HTTP API smoke tests for the interactive QuietRoom web app (app/server.py)."""
 
+import base64
+import io
 import json
 import subprocess
 import sys
@@ -7,6 +9,9 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+
+import numpy as np
+from scipy.io import wavfile
 
 BASE = Path(__file__).resolve().parents[1]
 
@@ -53,7 +58,21 @@ class TestAppAPI(unittest.TestCase):
 
         with urllib.request.urlopen(f"{self.base_url}/mobile-upload", timeout=5) as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("Photo Handoff", r.read().decode("utf-8"))
+            self.assertIn("Phone Capture", r.read().decode("utf-8"))
+
+        with urllib.request.urlopen(f"{self.base_url}/api/sweep.wav", timeout=10) as r:
+            self.assertEqual(r.status, 200)
+            sweep_bytes = r.read()
+            self.assertEqual(sweep_bytes[:4], b"RIFF")
+
+        # Upload sweep back as synthetic room recording and verify Farina deconvolution API
+        audio_res = self._post("/api/upload-audio", {
+            "label": "test_api_sweep",
+            "data_b64": base64.b64encode(sweep_bytes).decode("ascii"),
+        })
+        self.assertEqual(audio_res["filename"], "test_api_sweep.wav")
+        self.assertIn("octave_rt60_s", audio_res)
+        self.assertIn("bass_peaks_hz", audio_res)
 
         with urllib.request.urlopen(f"{self.base_url}/api/state", timeout=5) as r:
             state = json.loads(r.read().decode("utf-8"))
@@ -71,6 +90,14 @@ class TestAppAPI(unittest.TestCase):
         })
         self.assertTrue(sim["high_freq_warning"])
         self.assertLess(sim["headline"]["after_rt60_s"], sim["headline"]["before_rt60_s"])
+
+        # Open window must leak significantly more energy outside than closed window
+        sim_closed = self._post("/api/simulate-rom", {"treated_zone_ids": [], "freq_hz": 90.0, "window_state": "closed"})
+        sim_tilted = self._post("/api/simulate-rom", {"treated_zone_ids": [], "freq_hz": 90.0, "window_state": "tilted"})
+        sim_open = self._post("/api/simulate-rom", {"treated_zone_ids": [], "freq_hz": 90.0, "window_state": "open"})
+        self.assertGreater(sim_tilted["window_leakage"]["outdoor_spl_5m_db"], sim_closed["window_leakage"]["outdoor_spl_5m_db"] + 10.0)
+        self.assertGreater(sim_open["window_leakage"]["energy_leaked_pct"], sim_tilted["window_leakage"]["energy_leaked_pct"])
+        self.assertLess(sim_open["headline"]["after_rt60_s"], sim_closed["headline"]["after_rt60_s"])
 
         cal = self._post("/api/calibrate-sweep", {"calibrated": True})
         self.assertTrue(cal["calibrated"])

@@ -152,16 +152,25 @@ def compute_room_geometry(room: dict) -> tuple[float, list[dict], dict]:
     return air_vol, surfaces, dims
 
 
-def evaluate_rt60(air_vol: float, surfaces: list[dict], treated_names: list[str], panel_material: str) -> dict:
+def evaluate_rt60(
+    air_vol: float,
+    surfaces: list[dict],
+    treated_names: list[str],
+    panel_material: str,
+    window_state: str = "closed",
+) -> dict:
     s_total = sum(s["area_m2"] for s in surfaces)
     sabine = {}
     eyring = {}
     alpha_bar = {}
+    win_mat_override = {"tilted": "tilted_window", "open": "open_window"}.get(window_state)
 
     for b_idx, f_hz in enumerate(OCTAVE_BANDS_HZ):
         equiv_area = 0.0
         for s in surfaces:
             mat = panel_material if s["name"] in treated_names else s["material"]
+            if mat == "glass_window" and win_mat_override:
+                mat = win_mat_override
             alpha = ABSORPTION_CATALOG.get(mat, ABSORPTION_CATALOG["painted_gypsum"])[b_idx]
             equiv_area += s["area_m2"] * alpha
         a_mean = min(0.99, equiv_area / max(s_total, 1e-6))

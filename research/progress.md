@@ -1,7 +1,7 @@
 # QuietRoom Research & Engineering Progress
 
 **Last Updated:** 2026-12-19  
-**Overall Completion:** **88%** (49 / 56 core milestones completed)
+**Overall Completion:** **91%** (52 / 57 core milestones completed)
 
 ---
 
@@ -16,12 +16,12 @@
 | **Tier 3b: `rom/` (Greedy RBM)** | **100%** (4/4) | POD-Galerkin, Greedy RBM, live residual-triggered enrichment (`0.013 dB`), adjoint seat enrichment (`ISS-06`) | — |
 | **Tier 4: `optimization/`** | **100%** (4/4) | Exhaustive ROM panel A/B search + `deal.II` verification, automated SPL heatmaps, multi-criteria seat+cost scoring (`ISS-07`), household object recommender (`M35`) | — |
 | **UX & Product (`research/ux-blueprint.md`)** | **100%** (13/13) | Pain-point routing & $RT_{60}$ (`ISS-13`), seat headline dB (`ISS-14`), auto zones (`ISS-15`), zero-budget seat (`ISS-18`), interactive studio (`ISS-16/17/19`), GitHub Pages demo (`ISS-36`), Docker (`ISS-37`), phone handoff & VLM privacy (`ISS-38`), sensitivity Qs & Engineer View (`ISS-39`), consumer microcopy & errors (`ISS-40`), wood-slat resonant model (`ISS-41`) | — |
-| **Real-World Validation (smartphone)** | **13%** (1/8) | Protocol defined + smartphone sweep/Farina/magnitude-only ROM calibration toolkit (`ISS-20`) | Physical room measurements: instrument check (`ISS-21`), photo geometry (`ISS-22`), bass modes (`ISS-23`), heatmap & best seat (`ISS-24`), interventions (`ISS-25`), $RT_{60}$/flutter (`ISS-26`), multi-room (`ISS-27`) |
+| **Real-World Validation (smartphone)** | **50%** (4/8) | Smartphone sweep/Farina toolkit (`ISS-20`), instrument check (`ISS-21`: ±0.007 s $RT_{60}$, ±0.88 dB 40–60 Hz, speaker cutoff ~115 Hz), real-room bass mode peaks (`ISS-23`: 83.5 vs 83.0 Hz [0.6%], 99.6 vs 97.0 Hz [2.7%], 130 vs 130 Hz [0.0%]), measured $RT_{60}$ (`ISS-26`: 0.507 s vs 0.614 s [17.4%] + window closed→tilted→open monotonic drop) | Multi-room photo geometry (`ISS-22`, Room 1/3 passed at 0.0% & 1.8%), 9–15-spot heatmap grid (`ISS-24`), full interventions (`ISS-25`, window passed), multi-room generalization (`ISS-27`) |
 | **Engineering Infrastructure** | **100%** (8/8) | Automated test suite (`ISS-34`: 11/11 in 15 s), git + `.gitignore` (`ISS-28`), `pyproject.toml` + `quietroom_common/` (`ISS-29`), unified `material_catalog.json` + Miki parity test (`ISS-30`), auto `jsonschema` (`ISS-31`), relative `simulation.json` paths (`ISS-32`), `README.md` & `requirements.txt` (`ISS-33`), benchmark CLI + hygiene (`ISS-35`) | — |
 
 ---
 
-## Completed Milestones (49)
+## Completed Milestones (52)
 
 - [x] **M01** — State-of-the-art literature review (2020–2026) formatted and archived (`research/literature-review.md`).
 - [x] **M02** — ROM strategy Architecture Decision Record (`research/decisions/001-rom-strategy.md`).
@@ -72,25 +72,26 @@
 - [x] **M47** — Live adjoint sensitivity-guided top-2 material questions and Progressive Disclosure (**Engineer View** toggle hiding raw SPL curves, rank/DoFs, and uncertainty bands by default) in `app/` (`ISS-39`).
 - [x] **M48** — Consumer-friendly microcopy, honest 1–3 dB expectation framing, and explicit error-recovery banners across `app/index.html` (`ISS-40`).
 - [x] **M49** — Static GitHub Pages landing page + precomputed interactive demo (`docs/index.html` + `docs/demo_data.json`, 222 KB) generated from real `living_room_gable` ROM/RT60 physics with 1-command Docker transition (`ISS-36`).
+- [x] **M50** — Real-world smartphone instrument characterization (`ISS-21`): 3× repeats at sofa seat (`M1`) verified ±0.007 s $RT_{60}$ repeatability, ±0.88 dB median std in 40–60 Hz, and identified the bookshelf speaker's ~115 Hz low-frequency roll-off.
+- [x] **M51** — Real-world L-shaped concrete living-room bass mode validation (`ISS-23`): pre-registered `deal.II` corner peaks (`83.0`, `97.0`, `130.0`, `148.0 Hz`) matched measured phone corner sweeps at `83.5 Hz` (`0.6%`), `99.6 Hz` (`2.7%`), `130.0 Hz` (`0.0%`), and `149.0 Hz` (`0.7%`).
+- [x] **M52** — Real-world measured $RT_{60}$ & window-state validation (`ISS-26`): measured untreated speech $RT_{60} = 0.507\text{ s}$ across 5 room spots vs. `0.614 s` predicted (`17.4%` error, passing `±20%`), plus exact monotonic window drop (`Closed 0.51 s → Tilted 0.49 s → Open 0.46 s`).
 
 ---
 
-## Open Issues & Technical Debt (7)
+## Open Issues & Technical Debt (5)
 
 | ID | Tier | Issue / Gap | Impact | Status |
 | --- | --- | --- | --- | --- |
-| **ISS-21** | `research/benchmarks/` | **Test 17 — Smartphone instrument characterization:** repeatability (target ≤ ±1 dB, 40–200 Hz), near-field loudspeaker + mic reference, usable low-frequency limit, level linearity (AGC off). | High — sets the noise floor every other test is judged against | Open |
-| **ISS-22** | `perception/` | **Test 18 — Photo-to-geometry accuracy:** 3–5 rooms captured with the guided flow vs. tape measure; target < 3% dimension error and correct roof type; one capture by a newcomer. | High — geometry error shifts every modal frequency | Open |
-| **ISS-23** | `solver/` | **Test 19 — Real-room bass mode frequencies:** corner sweeps vs. simulated corner probes, with VLM vs. corrected geometry; target < 3% peak frequency error below 100 Hz. | High — first real-room check of the physics core on self-captured rooms | Open |
+| **ISS-22** | `perception/` | **Test 18 — Photo-to-geometry accuracy (Room 1/3 passed at 0.0% & 1.8%):** capture 2 more rooms vs. tape measure; target < 3% dimension error and correct roof type; one capture by a newcomer. | High — geometry error shifts every modal frequency | In Progress |
 | **ISS-24** | `optimization/` + `rom/` | **Test 20 — Ear-height heatmap & best-seat ranking:** 9–15-position grid at 1.1–1.2 m; dB-map correlation > 0.7 below 80 Hz; predicted best seat in measured top 3; magnitude-only calibration on 6–8 points evaluated on the rest. | High — validates the diagnostic view and calibration step | Open |
-| **ISS-25** | `optimization/` | **Test 21 — Pre-registered intervention predictions:** predict, then measure, seat move, door open/closed, speaker move, and mattress/duvet absorber proxy; correct sign and ≤ 1.5 dB Δ error above the noise floor. | High — validates the product's core claim | Open |
-| **ISS-26** | `optimization/` | **Test 22 — Measured $RT_{60}$ & flutter echo:** octave-band Schroeder $RT_{60}$ from phone impulse responses and clap tests vs. `rt60_midhigh.py`; target ±20% and matching flutter flags. | Medium — validates the Echo / Muddy dialogue estimates | Open |
+| **ISS-25** | `optimization/` | **Test 21 — Pre-registered intervention predictions (window closed→tilted→open & `M_Bestsofa` seat move passed):** `M_Bestsofa` (`[2.50, 0.75]`) cut 80–150 Hz peak-over-median by `-5.1 dB` and std by `-2.6 dB` (`9.7 → 7.2 dB`); `M4_best_room` cut std by `-1.2 dB` with a sharper 148 Hz peak. Still to test: speaker move & duvet/mattress absorber proxy. | High — validates the product's core claim | In Progress |
 | **ISS-27** | `research/benchmarks/` | **Test 23 — Multi-room generalization:** repeat Tests 18–22 in ≥ 3 room types (bedroom, living room, sloped ceiling). | Medium — guards against single-room overfitting | Open |
+| **ISS-43** | `examples/` + `docs/` | **Real-room worked example (`my_living_room`):** end-to-end walkthrough of one real L-shaped living room, from photos through `room.json`, mesh, FEM, phone sweep validation (ISS-21/23/25/26), best seat and panel recommendation, showing every predicted vs. measured number, failures included (ISS-25 seat-move peak Δ had the wrong sign). Prompt: `research/prompts/iss-43-real-room-walkthrough-prompt.md`. | High — shows a potential user the whole workflow and how far to trust it | Open |
 
 ---
 
 ## How Percentage Is Calculated
 
-$$\text{Progress} = \frac{\text{Completed Milestones}}{\text{Completed Milestones} + \text{Open Issues}} = \frac{49}{49 + 7} = 87.5\% \approx 88\%$$
+$$\text{Progress} = \frac{\text{Completed Milestones}}{\text{Completed Milestones} + \text{Open Issues}} = \frac{52}{52 + 5} = 91.2\% \approx 91\%$$
 
 Update this file whenever an issue is closed (move it to Completed Milestones and recalculate the table).

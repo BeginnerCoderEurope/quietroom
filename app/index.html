@@ -273,6 +273,18 @@
           </div>
 
           <div class="card">
+            <h2>Window State &amp; Outdoor Sound Leakage</h2>
+            <div class="seg-group" id="win-buttons">
+              <button class="seg-btn active" onclick="selectWindow('closed', this)">Closed</button>
+              <button class="seg-btn" onclick="selectWindow('tilted', this)">Tilted (Kipp)</button>
+              <button class="seg-btn" onclick="selectWindow('open', this)">Fully Open</button>
+            </div>
+            <div id="win-leak-box" style="font-size:0.8rem; color:var(--muted);">
+              Closed window keeps bass inside (minimal outdoor leakage).
+            </div>
+          </div>
+
+          <div class="card">
             <h2>Double-Check Accuracy</h2>
             <div style="display:flex; flex-direction:column; gap:8px;">
               <button class="btn btn-good" id="btn-verify" onclick="verifyDealII()">Run Full Physics Double-Check</button>
@@ -329,6 +341,7 @@
     let FREQ_HZ = 60;
     let PANEL_MATERIAL = 'bass_trap_10cm';
     let COST_PER_M2 = 65;
+    let WINDOW_STATE = 'closed';
     let LAST_SIM = null;
 
     function showError(msg) {
@@ -475,6 +488,14 @@
       runRom();
     }
 
+    function selectWindow(state, btnEl) {
+      WINDOW_STATE = state;
+      document.querySelectorAll('#win-buttons .seg-btn').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      resetVerifyBadge();
+      runRom();
+    }
+
     function onFreqChange(val) {
       FREQ_HZ = parseFloat(val);
       document.getElementById('freq-label').textContent = `${FREQ_HZ} Hz`;
@@ -498,6 +519,7 @@
             freq_hz: FREQ_HZ,
             panel_material: PANEL_MATERIAL,
             cost_per_m2: COST_PER_M2,
+            window_state: WINDOW_STATE,
           }),
         });
         if (!res.ok) throw new Error('Simulation failed');
@@ -519,6 +541,18 @@
       document.getElementById('m-rt60-delta').textContent = `${h.delta_rt60_s >= 0 ? '+' : ''}${h.delta_rt60_s.toFixed(2)} s (target 0.40–0.55 s)`;
       document.getElementById('m-cost').textContent = `€${sim.est_cost_eur} (${sim.total_area_m2} m²)`;
       document.getElementById('m-rom-speed').textContent = `Updated in ${sim.runtime_ms} ms`;
+
+      if (sim.window_leakage) {
+        const wl = sim.window_leakage;
+        const box = document.getElementById('win-leak-box');
+        if (wl.window_state === 'closed') {
+          box.style.color = '#94a3b8';
+          box.innerHTML = `<strong>Closed:</strong> ~${wl.energy_leaked_pct}% escapes outside · Est. outdoor level @ 5 m: <strong>${wl.outdoor_spl_5m_db} dB</strong>.`;
+        } else {
+          box.style.color = wl.window_state === 'open' ? '#fbbf24' : '#7dd3fc';
+          box.innerHTML = `<strong>${wl.window_state === 'open' ? 'Fully Open' : 'Tilted (Kipp)'}:</strong> <strong>${wl.energy_leaked_pct}%</strong> of bass energy escapes out the window · Outdoor @ 5 m: <strong>${wl.outdoor_spl_5m_db} dB</strong> (10 m: ${wl.outdoor_spl_10m_db} dB).`;
+        }
+      }
 
       document.getElementById('hf-warning').classList.toggle('hidden', !sim.high_freq_warning);
       drawHeatmap(sim.heatmap, sim.high_freq_warning);
@@ -623,7 +657,9 @@
         const res = await fetch('/api/verify-dealii', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ treated_zone_ids: TREATED_IDS, panel_material: PANEL_MATERIAL }),
+          body: JSON.stringify({
+            treated_zone_ids: TREATED_IDS, panel_material: PANEL_MATERIAL, window_state: WINDOW_STATE,
+          }),
         });
         if (!res.ok) throw new Error('Verification failed');
         const data = await res.json();

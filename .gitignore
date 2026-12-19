@@ -25,8 +25,11 @@ build/
 .mypy_cache/
 .ruff_cache/
 
-# Personal study report (local only)
+# Personal study & living-room reports (local only)
 report.md
+living_room_acoustic_report.md
+living_room_acoustic_report.html
+my_living_room/
 
 # Local secrets & environment files
 .env

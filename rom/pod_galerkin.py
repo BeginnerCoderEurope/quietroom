@@ -81,6 +81,27 @@ def evaluate_admittance(boundary: dict, freq_hz: float, rho0: float, c0: float) 
         gd = complex(alpha, beta) * thickness
         z_back = zc * (np.cosh(gd) / np.sinh(gd))
         return (rho0 * c0) / (z_slat + z_back)
+    if model == "radiation_aperture":
+        ra = boundary["radiation_aperture"]
+        eps = ra["open_area_ratio"]
+        a_eff = ra["effective_radius_m"]
+        gap_d = ra["gap_depth_m"]
+        gap_w = ra["gap_width_m"]
+
+        omega = 2.0 * math.pi * freq_hz
+        k0 = omega / c0
+        x = k0 * a_eff
+        r1 = (x * x) / (2.0 + x * x)
+        x1 = ((8.0 / (3.0 * math.pi)) * x) / (1.0 + (16.0 / (3.0 * math.pi * math.pi)) * x * x)
+        z_rad = rho0 * c0 * complex(r1, x1)
+
+        z_slit = 0.0 + 0.0j
+        if eps < 0.999 and gap_d > 0.0 and gap_w > 0.0:
+            eta = 1.81e-5
+            t_eff = gap_d + 0.85 * gap_w
+            r_visc = math.sqrt(2.0 * omega * rho0 * eta) * (gap_d / gap_w + 2.0)
+            z_slit = complex(r_visc / eps, (omega * rho0 * t_eff) / eps)
+        return (rho0 * c0) / (z_slit + z_rad)
     return 0.0 + 0.0j
 
 

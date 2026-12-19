@@ -12,11 +12,12 @@ QuietRoom keeps **probabilistic AI** strictly in `perception/` and **determinist
 
 ## Contract Flow
 
-| Schema | Handoff | Purpose |
+| File | Handoff | Purpose |
 | --- | --- | --- |
-| `room.schema.json` | `perception/` → `meshing/` (`data/02_perception/`) | Semantic 3D room layout: 2D floor polygon, flat/shed/gable roof, 2D floor patches (carpets/rugs), and large 3D furniture volumes (sofas, bookshelves). |
-| `materials.schema.json` | `meshing/` → `solver/` & `rom/` (`data/03_meshes/`) | Air properties + mapping from Gmsh `Physical Surface` IDs to acoustic boundary models (`rigid`, `normalized_admittance`, `frequency_table`, or Miki `porous_efm`). |
-| `simulation.schema.json` | `meshing/` & `optimization/` → `solver/` (`data/03_meshes/`) | Mesh path, materials path, frequency sweep, sources, listener probes, and `.vtu` / ROM snapshot export flags. |
+| `room.schema.json` | `perception/` → `meshing/` (`data/02_perception/`) | Semantic 3D room layout: 2D floor polygon, flat/shed/gable roof, 2D `floor_patches` (rugs), 2D `wall_patches` (windows, doors, treatable panel zones), and 3D `furniture` volumes. |
+| `materials.schema.json` | `meshing/` → `solver/` & `rom/` (`data/03_meshes/`) | Air properties + mapping from Gmsh `Physical Surface` IDs to acoustic boundary models (`rigid`, `normalized_admittance`, `frequency_table`, Miki `porous_efm`, `slotted_resonant`, and `radiation_aperture` for open/tilted windows). |
+| `simulation.schema.json` | `meshing/` & `optimization/` → `solver/` (`data/03_meshes/`) | Relative or absolute mesh/materials/output paths, frequency sweep, sources, listener probes, and `.vtu` / ROM operator export flags. |
+| `material_catalog.json` | Shared across all tiers via `quietroom_common/materials.py` | **Single source of truth** for every material class (`hardwood_floor`, `brick_concrete`, `upholstered_sofa`, `acoustic_panel_5cm`, `bass_trap_10cm`, `wood_slat_panel`, `open_window`, `tilted_window`, etc.), including low-frequency impedance parameters and 6-octave Sabine/Eyring absorption coefficients. |
 
 ## Acoustic Modeling Conventions
 
