@@ -73,6 +73,14 @@ class TestSchemasAndGeometry(unittest.TestCase):
         c5["furniture"][0]["size_m"] = [0.95, 2.2, 3.3]
         self.assertTrue(len(validate_room(c5)[0]) >= 1)
 
+    def test_all_example_rooms_valid(self):
+        example_files = sorted((BASE / "examples").glob("*/room.json"))
+        self.assertGreaterEqual(len(example_files), 6)
+        for p in example_files:
+            room = json.loads(p.read_text(encoding="utf-8"))
+            errs, _ = validate_room(room)
+            self.assertEqual(errs, [], f"Example {p} failed validation: {errs}")
+
 
 if __name__ == "__main__":
     unittest.main()

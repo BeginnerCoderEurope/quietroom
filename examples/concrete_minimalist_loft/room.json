@@ -1,0 +1,100 @@
+{
+  "room_name": "concrete_minimalist_loft",
+  "mesh_element_size_m": 0.4,
+  "wall_construction": "brick_concrete",
+  "footprint_m": [
+    [0.0, 0.0],
+    [6.0, 0.0],
+    [6.0, 4.5],
+    [0.0, 4.5]
+  ],
+  "default_materials": {
+    "floor": "hardwood_floor",
+    "walls": "brick_concrete",
+    "roof": "brick_concrete"
+  },
+  "roof": {
+    "type": "flat",
+    "height_m": 3.0
+  },
+  "floor_patches": [],
+  "wall_patches": [
+    {
+      "name": "loft_window_left",
+      "material": "glass_window",
+      "wall_axis": "x",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 0.8,
+      "z_origin_m": 0.6,
+      "width_m": 2.8,
+      "height_m": 2.0,
+      "treatable": false
+    },
+    {
+      "name": "loft_door",
+      "material": "wood_door",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 4.8,
+      "z_origin_m": 0.0,
+      "width_m": 0.9,
+      "height_m": 2.1,
+      "treatable": false
+    },
+    {
+      "name": "panel_side_north",
+      "material": "brick_concrete",
+      "wall_axis": "y",
+      "wall_coord_m": 4.5,
+      "u_origin_m": 1.2,
+      "z_origin_m": 0.9,
+      "width_m": 3.4,
+      "height_m": 1.4,
+      "treatable": true
+    },
+    {
+      "name": "panel_side_south",
+      "material": "brick_concrete",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 1.0,
+      "z_origin_m": 0.9,
+      "width_m": 3.2,
+      "height_m": 1.4,
+      "treatable": true
+    },
+    {
+      "name": "panel_rear_concrete",
+      "material": "brick_concrete",
+      "wall_axis": "x",
+      "wall_coord_m": 6.0,
+      "u_origin_m": 0.8,
+      "z_origin_m": 0.9,
+      "width_m": 2.8,
+      "height_m": 1.4,
+      "treatable": true
+    }
+  ],
+  "furniture": [
+    {
+      "name": "minimal_sofa",
+      "material": "upholstered_sofa",
+      "origin_m": [4.2, 1.2, 0.0],
+      "size_m": [0.9, 2.2, 0.8]
+    }
+  ],
+  "sources": [
+    {
+      "id": "floorstander_left",
+      "position_m": [0.7, 0.8, 0.85],
+      "volume_velocity_m3_s": 0.001,
+      "gaussian_sigma_m": 0.2
+    }
+  ],
+  "probes": [
+    {
+      "id": "sofa_listening_pos",
+      "position_m": [3.8, 2.25, 1.15]
+    }
+  ]
+}

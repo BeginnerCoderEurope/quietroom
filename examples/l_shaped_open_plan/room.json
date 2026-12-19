@@ -1,0 +1,102 @@
+{
+  "room_name": "l_shaped_open_plan",
+  "mesh_element_size_m": 0.4,
+  "wall_construction": "drywall",
+  "footprint_m": [
+    [0.0, 0.0],
+    [6.8, 0.0],
+    [6.8, 3.2],
+    [3.8, 3.2],
+    [3.8, 5.2],
+    [0.0, 5.2]
+  ],
+  "default_materials": {
+    "floor": "hardwood_floor",
+    "walls": "painted_gypsum",
+    "roof": "painted_gypsum"
+  },
+  "roof": {
+    "type": "flat",
+    "height_m": 2.7
+  },
+  "floor_patches": [
+    {
+      "name": "lounge_rug",
+      "material": "carpet_thick",
+      "origin_m": [0.8, 0.7],
+      "size_m": [2.2, 2.0]
+    }
+  ],
+  "wall_patches": [
+    {
+      "name": "patio_glass_wall",
+      "material": "glass_window",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 3.8,
+      "z_origin_m": 0.2,
+      "width_m": 2.4,
+      "height_m": 2.1,
+      "treatable": false
+    },
+    {
+      "name": "dining_window",
+      "material": "glass_window",
+      "wall_axis": "x",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 3.2,
+      "z_origin_m": 0.9,
+      "width_m": 1.6,
+      "height_m": 1.3,
+      "treatable": false
+    },
+    {
+      "name": "panel_lounge_wall",
+      "material": "painted_gypsum",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 0.8,
+      "z_origin_m": 1.0,
+      "width_m": 2.4,
+      "height_m": 1.2,
+      "treatable": true
+    },
+    {
+      "name": "panel_dining_back",
+      "material": "painted_gypsum",
+      "wall_axis": "y",
+      "wall_coord_m": 5.2,
+      "u_origin_m": 0.6,
+      "z_origin_m": 1.0,
+      "width_m": 2.6,
+      "height_m": 1.2,
+      "treatable": true
+    }
+  ],
+  "furniture": [
+    {
+      "name": "lounge_sofa",
+      "material": "upholstered_sofa",
+      "origin_m": [3.4, 0.8, 0.0],
+      "size_m": [1.0, 2.1, 0.85]
+    }
+  ],
+  "sources": [
+    {
+      "id": "living_speaker",
+      "position_m": [0.5, 0.6, 0.9],
+      "volume_velocity_m3_s": 0.001,
+      "gaussian_sigma_m": 0.2
+    }
+  ],
+  "probes": [
+    {
+      "id": "sofa_seat",
+      "position_m": [3.0, 1.8, 1.15]
+    },
+    {
+      "id": "dining_table_seat",
+      "position_m": [1.9, 4.1, 1.2]
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "room_name": "small_cubic_bedroom",
+  "mesh_element_size_m": 0.35,
+  "wall_construction": "drywall",
+  "footprint_m": [
+    [0.0, 0.0],
+    [3.6, 0.0],
+    [3.6, 3.4],
+    [0.0, 3.4]
+  ],
+  "default_materials": {
+    "floor": "hardwood_floor",
+    "walls": "painted_gypsum",
+    "roof": "painted_gypsum"
+  },
+  "roof": {
+    "type": "flat",
+    "height_m": 2.6
+  },
+  "floor_patches": [
+    {
+      "name": "bedside_rug",
+      "material": "carpet_thick",
+      "origin_m": [0.3, 0.4],
+      "size_m": [1.0, 1.6]
+    }
+  ],
+  "wall_patches": [
+    {
+      "name": "bedroom_window",
+      "material": "glass_window",
+      "wall_axis": "x",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 1.0,
+      "z_origin_m": 0.9,
+      "width_m": 1.4,
+      "height_m": 1.2,
+      "treatable": false
+    },
+    {
+      "name": "bedroom_door",
+      "material": "wood_door",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 0.3,
+      "z_origin_m": 0.0,
+      "width_m": 0.85,
+      "height_m": 2.0,
+      "treatable": false
+    },
+    {
+      "name": "panel_wall_north",
+      "material": "painted_gypsum",
+      "wall_axis": "y",
+      "wall_coord_m": 3.4,
+      "u_origin_m": 0.6,
+      "z_origin_m": 0.9,
+      "width_m": 2.2,
+      "height_m": 1.2,
+      "treatable": true
+    },
+    {
+      "name": "panel_wall_east",
+      "material": "painted_gypsum",
+      "wall_axis": "x",
+      "wall_coord_m": 3.6,
+      "u_origin_m": 0.8,
+      "z_origin_m": 0.9,
+      "width_m": 1.8,
+      "height_m": 1.2,
+      "treatable": true
+    }
+  ],
+  "furniture": [
+    {
+      "name": "double_bed",
+      "material": "upholstered_sofa",
+      "origin_m": [1.5, 0.6, 0.0],
+      "size_m": [2.0, 1.6, 0.6]
+    },
+    {
+      "name": "wardrobe",
+      "material": "wood_door",
+      "origin_m": [0.1, 2.75, 0.0],
+      "size_m": [1.4, 0.55, 2.1]
+    }
+  ],
+  "sources": [
+    {
+      "id": "sub_corner",
+      "position_m": [0.4, 0.4, 0.35],
+      "volume_velocity_m3_s": 0.001,
+      "gaussian_sigma_m": 0.18
+    }
+  ],
+  "probes": [
+    {
+      "id": "listening_chair",
+      "position_m": [1.1, 2.2, 1.15]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "room_name": "basement_media_den",
+  "mesh_element_size_m": 0.38,
+  "wall_construction": "brick_concrete",
+  "footprint_m": [
+    [0.0, 0.0],
+    [5.2, 0.0],
+    [5.2, 3.8],
+    [0.0, 3.8]
+  ],
+  "default_materials": {
+    "floor": "hardwood_floor",
+    "walls": "brick_concrete",
+    "roof": "brick_concrete"
+  },
+  "roof": {
+    "type": "flat",
+    "height_m": 2.3
+  },
+  "floor_patches": [
+    {
+      "name": "media_carpet",
+      "material": "carpet_thick",
+      "origin_m": [0.9, 0.6],
+      "size_m": [2.4, 2.6]
+    }
+  ],
+  "wall_patches": [
+    {
+      "name": "basement_door",
+      "material": "wood_door",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 4.0,
+      "z_origin_m": 0.0,
+      "width_m": 0.85,
+      "height_m": 2.0,
+      "treatable": false
+    },
+    {
+      "name": "panel_side_left",
+      "material": "brick_concrete",
+      "wall_axis": "y",
+      "wall_coord_m": 3.8,
+      "u_origin_m": 1.0,
+      "z_origin_m": 0.7,
+      "width_m": 3.0,
+      "height_m": 1.2,
+      "treatable": true
+    },
+    {
+      "name": "panel_side_right",
+      "material": "brick_concrete",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 0.8,
+      "z_origin_m": 0.7,
+      "width_m": 2.8,
+      "height_m": 1.2,
+      "treatable": true
+    },
+    {
+      "name": "panel_rear_wall",
+      "material": "brick_concrete",
+      "wall_axis": "x",
+      "wall_coord_m": 5.2,
+      "u_origin_m": 0.6,
+      "z_origin_m": 0.7,
+      "width_m": 2.6,
+      "height_m": 1.2,
+      "treatable": true
+    }
+  ],
+  "furniture": [
+    {
+      "name": "media_sofa",
+      "material": "upholstered_sofa",
+      "origin_m": [3.5, 0.8, 0.0],
+      "size_m": [1.0, 2.2, 0.85]
+    }
+  ],
+  "sources": [
+    {
+      "id": "subwoofer_front",
+      "position_m": [0.5, 0.6, 0.4],
+      "volume_velocity_m3_s": 0.001,
+      "gaussian_sigma_m": 0.2
+    }
+  ],
+  "probes": [
+    {
+      "id": "center_couch",
+      "position_m": [3.2, 1.9, 1.1]
+    }
+  ]
+}

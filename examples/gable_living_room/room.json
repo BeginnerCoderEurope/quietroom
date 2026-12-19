@@ -1,0 +1,112 @@
+{
+  "room_name": "living_room_gable",
+  "mesh_element_size_m": 0.35,
+  "footprint_m": [
+    [0.0, 0.0],
+    [5.5, 0.0],
+    [5.5, 4.2],
+    [0.0, 4.2]
+  ],
+  "default_materials": {
+    "floor": "hardwood_floor",
+    "walls": "painted_gypsum",
+    "roof": "timber_roof"
+  },
+  "roof": {
+    "type": "gable",
+    "eaves_height_m": 2.2,
+    "ridge_height_m": 3.4,
+    "slope_axis": "y"
+  },
+  "floor_patches": [
+    {
+      "name": "living_rug",
+      "material": "carpet_thick",
+      "origin_m": [1.0, 1.0],
+      "size_m": [2.4, 2.2]
+    }
+  ],
+  "wall_patches": [
+    {
+      "name": "front_window",
+      "material": "glass_window",
+      "wall_axis": "x",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 1.0,
+      "z_origin_m": 0.8,
+      "width_m": 2.2,
+      "height_m": 1.3,
+      "treatable": false
+    },
+    {
+      "name": "entry_door",
+      "material": "wood_door",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 0.4,
+      "z_origin_m": 0.0,
+      "width_m": 0.9,
+      "height_m": 2.0,
+      "treatable": false
+    },
+    {
+      "name": "panel_rear_wall",
+      "material": "painted_gypsum",
+      "wall_axis": "x",
+      "wall_coord_m": 5.5,
+      "u_origin_m": 0.8,
+      "z_origin_m": 1.0,
+      "width_m": 2.6,
+      "height_m": 1.2,
+      "treatable": true
+    },
+    {
+      "name": "panel_side_y0",
+      "material": "painted_gypsum",
+      "wall_axis": "y",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 2.0,
+      "z_origin_m": 0.9,
+      "width_m": 2.6,
+      "height_m": 1.1,
+      "treatable": true
+    },
+    {
+      "name": "panel_side_y1",
+      "material": "painted_gypsum",
+      "wall_axis": "y",
+      "wall_coord_m": 4.2,
+      "u_origin_m": 1.5,
+      "z_origin_m": 0.9,
+      "width_m": 2.8,
+      "height_m": 1.1,
+      "treatable": true
+    }
+  ],
+  "furniture": [
+    {
+      "name": "main_sofa",
+      "material": "upholstered_sofa",
+      "origin_m": [3.6, 1.1, 0.0],
+      "size_m": [0.95, 2.2, 0.85]
+    }
+  ],
+  "sources": [
+    {
+      "id": "subwoofer_front_left",
+      "position_m": [0.6, 0.6, 0.45],
+      "volume_velocity_m3_s": 0.001,
+      "gaussian_sigma_m": 0.2
+    }
+  ],
+  "probes": [
+    {
+      "id": "sofa_head_pos",
+      "position_m": [3.3, 2.2, 1.15]
+    },
+    {
+      "id": "room_center",
+      "position_m": [2.75, 2.1, 1.3]
+    }
+  ]
+}

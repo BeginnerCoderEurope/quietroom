@@ -1,0 +1,98 @@
+{
+  "room_name": "attic_shed_office",
+  "mesh_element_size_m": 0.35,
+  "wall_construction": "drywall",
+  "footprint_m": [
+    [0.0, 0.0],
+    [4.4, 0.0],
+    [4.4, 3.4],
+    [0.0, 3.4]
+  ],
+  "default_materials": {
+    "floor": "hardwood_floor",
+    "walls": "painted_gypsum",
+    "roof": "timber_roof"
+  },
+  "roof": {
+    "type": "shed",
+    "eaves_height_m": 1.85,
+    "ridge_height_m": 3.1,
+    "slope_axis": "y"
+  },
+  "floor_patches": [
+    {
+      "name": "office_rug",
+      "material": "carpet_thick",
+      "origin_m": [1.0, 0.9],
+      "size_m": [2.2, 1.6]
+    }
+  ],
+  "wall_patches": [
+    {
+      "name": "gable_window",
+      "material": "glass_window",
+      "wall_axis": "x",
+      "wall_coord_m": 0.0,
+      "u_origin_m": 1.4,
+      "z_origin_m": 0.9,
+      "width_m": 1.4,
+      "height_m": 1.2,
+      "treatable": false
+    },
+    {
+      "name": "office_door",
+      "material": "wood_door",
+      "wall_axis": "y",
+      "wall_coord_m": 3.4,
+      "u_origin_m": 0.4,
+      "z_origin_m": 0.0,
+      "width_m": 0.85,
+      "height_m": 2.0,
+      "treatable": false
+    },
+    {
+      "name": "panel_back_wall",
+      "material": "painted_gypsum",
+      "wall_axis": "y",
+      "wall_coord_m": 3.4,
+      "u_origin_m": 1.6,
+      "z_origin_m": 0.9,
+      "width_m": 2.2,
+      "height_m": 1.4,
+      "treatable": true
+    },
+    {
+      "name": "panel_side_right",
+      "material": "painted_gypsum",
+      "wall_axis": "x",
+      "wall_coord_m": 4.4,
+      "u_origin_m": 1.4,
+      "z_origin_m": 0.8,
+      "width_m": 1.6,
+      "height_m": 1.2,
+      "treatable": true
+    }
+  ],
+  "furniture": [
+    {
+      "name": "bookshelf",
+      "material": "wood_door",
+      "origin_m": [3.8, 0.2, 0.0],
+      "size_m": [0.45, 1.1, 1.5]
+    }
+  ],
+  "sources": [
+    {
+      "id": "desk_monitor_left",
+      "position_m": [1.5, 2.7, 1.1],
+      "volume_velocity_m3_s": 0.001,
+      "gaussian_sigma_m": 0.18
+    }
+  ],
+  "probes": [
+    {
+      "id": "desk_chair_head",
+      "position_m": [2.2, 1.9, 1.2]
+    }
+  ]
+}

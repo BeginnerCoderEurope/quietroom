@@ -157,5 +157,6 @@ python3 -m unittest discover -s tests -v
 | `quietroom_common/` | Shared geometry, material-catalog, and portable relative-path helpers (`pyproject.toml`) |
 | `schemas/` | Canonical JSON schemas (`room`, `materials`, `simulation`) + unified `material_catalog.json` |
 | `docs/` | Static GitHub Pages interactive demo (`docs/index.html`) + README visual assets (`docs/images/`) |
+| `examples/` | 6 schema-validated example rooms (gable, shed, L-shaped, concrete loft, cubic bedroom, basement den) |
 | `tests/` | Automated unit & integration test suite (`11/11` passing) + self-contained fixtures |
 | `research/` | Literature review, ADRs, MeshRIR/RAF/smartphone benchmarks, validation log, and [`progress.md`](research/progress.md) |
