@@ -85,7 +85,7 @@ Every cross-tier handoff is enforced by JSON Schema contracts in [`schemas/`](sc
 
 ## Benchmarks & Honest Accuracy
 
-QuietRoom is validated against analytical modes, real-world measured datasets (**MeshRIR** and **CVPR 2024 Real Acoustic Fields**), and Monte Carlo material-uncertainty propagation:
+QuietRoom is validated against analytical modes, real-world measured datasets (**MeshRIR** and **CVPR 2024 Real Acoustic Fields**), smartphone room sweeps, and Monte Carlo material-uncertainty propagation. See **[REPRODUCE.md](REPRODUCE.md)** for full dataset sources, experimental protocols, and exact CLI commands to reproduce every number below (and [`research/benchmarks/validation-log.md`](research/benchmarks/validation-log.md) for detailed per-test logs):
 
 | Benchmark | Key Result |
 | --- | --- |
@@ -178,5 +178,5 @@ python3 -m unittest discover -s tests -v
 | `schemas/` | Canonical JSON schemas (`room`, `materials`, `simulation`) + unified `material_catalog.json` |
 | `docs/` | Static GitHub Pages interactive demo (`docs/index.html`) + README visual assets (`docs/images/`) |
 | `examples/` | 6 schema-validated example rooms (gable, shed, L-shaped, concrete loft, cubic bedroom, basement den) |
-| `tests/` | Automated unit & integration test suite (`11/11` passing) + self-contained fixtures |
+| `tests/` | Automated unit & integration test suite (`12/12` passing) + self-contained fixtures |
 | `research/` | Literature review, ADRs, MeshRIR/RAF/smartphone benchmarks, validation log, and [`progress.md`](research/progress.md) |

@@ -598,6 +598,25 @@ private:
     write_vector_csv(source_shape_rhs, rom_dir / "source_shape_rhs.csv");
     for (size_t pidx = 0; pidx < probes.size(); ++pidx)
       write_vector_csv(probe_shape_rhs[pidx], rom_dir / ("probe_" + probes[pidx].id + "_rhs.csv"));
+
+    // Export physical 3D coordinates of every scalar DoF for exact full-basis ROM interpolation (ISS-49)
+    const unsigned int n_dofs = dof_handler.n_dofs();
+    std::vector<Point<3>> dof_coords(n_dofs);
+    const Quadrature<3> support_quad(fe->get_unit_support_points());
+    FEValues<3> fe_support(*fe, support_quad, update_quadrature_points);
+    std::vector<types::global_dof_index> local_dof_indices(fe->n_dofs_per_cell());
+    for (const auto &cell : dof_handler.active_cell_iterators())
+      {
+        fe_support.reinit(cell);
+        cell->get_dof_indices(local_dof_indices);
+        for (unsigned int i = 0; i < local_dof_indices.size(); ++i)
+          dof_coords[local_dof_indices[i]] = fe_support.quadrature_point(i);
+      }
+    std::ofstream coords_out(rom_dir / "dof_coords.csv");
+    coords_out << std::setprecision(10);
+    for (unsigned int i = 0; i < n_dofs; ++i)
+      coords_out << dof_coords[i][0] << "," << dof_coords[i][1] << "," << dof_coords[i][2] << "\n";
+
     std::cout << "Exported affine FEM operators for ROM to " << rom_dir << std::endl;
   }
 

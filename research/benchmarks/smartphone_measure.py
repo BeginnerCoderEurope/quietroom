@@ -154,6 +154,8 @@ def calibrate_magnitude_only(
     test_mask = ~cal_mask
 
     def rmse_on(spl_p, mask):
+        if not np.any(mask):
+            return None
         rmses = []
         for f_i in range(len(freqs_hz)):
             sm, sp = spl_meas_db[f_i, mask], spl_p[f_i, mask]
@@ -162,11 +164,15 @@ def calibrate_magnitude_only(
         return float(np.mean(rmses))
 
     spl_base = predict_spl([complex(beta_init, 0.0)] * n_walls)
+    eval_mask = test_mask if np.any(test_mask) else cal_mask
+    base_rmse = rmse_on(spl_base, eval_mask)
+    cal_rmse = rmse_on(spl_opt, eval_mask)
     info = {
         "opt_time_s": round(opt_s, 2),
         "rom_evals": int(res.nfev),
-        "baseline_heldout_spl_rmse_db": round(rmse_on(spl_base, test_mask), 3),
-        "calibrated_heldout_spl_rmse_db": round(rmse_on(spl_opt, test_mask), 3),
+        "eval_split": "heldout" if np.any(test_mask) else "in_sample",
+        "baseline_heldout_spl_rmse_db": round(base_rmse, 3) if base_rmse is not None else None,
+        "calibrated_heldout_spl_rmse_db": round(cal_rmse, 3) if cal_rmse is not None else None,
     }
     return betas_opt, info
 

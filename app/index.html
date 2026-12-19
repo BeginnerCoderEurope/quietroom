@@ -192,7 +192,11 @@
               <div><label>Peak / Ridge Height (m)</label><input type="number" id="inp-ridge" step="0.05" value="3.4" oninput="validateLive()" /></div>
             </div>
             <div id="val-messages" style="font-size:0.8rem; color:var(--muted); margin: 10px 0;"></div>
-            <button class="btn btn-primary" style="width:100%" onclick="lockGeometry()">Looks Right — Open Acoustic Studio</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-primary" style="flex:1" onclick="lockGeometry()">Open Acoustic Studio</button>
+              <button class="btn btn-good" id="btn-rebuild" style="flex:1" onclick="buildRoomFromForm()">Rebuild 3D Physics Model</button>
+            </div>
+            <div id="build-status-msg" style="font-size:0.78rem; color:var(--muted); margin-top:8px;"></div>
           </div>
         </div>
 
@@ -676,26 +680,95 @@
     }
 
     async function toggleCalibration() {
+      const btn = document.getElementById('btn-cal');
+      const st = document.getElementById('cal-status');
       try {
         const nextState = !STATE.calibrated;
+        btn.disabled = true;
+        btn.textContent = nextState ? 'Running magnitude-only ROM calibration...' : 'Resetting calibration...';
         const res = await fetch('/api/calibrate-sweep', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ calibrated: nextState }),
         });
         const data = await res.json();
+        if (!res.ok) {
+          st.style.color = 'var(--warn)';
+          st.textContent = data.error || 'Record at least 2 positioned sweeps on /mobile-upload first.';
+          return;
+        }
         STATE.calibrated = data.calibrated;
-        document.getElementById('btn-cal').textContent = STATE.calibrated
-          ? 'Reset Phone Calibration'
-          : 'Calibrate with 6-Spot Phone Sweep';
-        const st = document.getElementById('cal-status');
         st.style.color = STATE.calibrated ? 'var(--good)' : 'var(--warn)';
-        st.textContent = STATE.calibrated
+        st.textContent = data.message || (STATE.calibrated
           ? `Phone calibration active — uncertainty tightened to ±${(data.uncertainty_band.mean_width_db/2).toFixed(1)} dB.`
-          : 'Uncalibrated: predictions above 80 Hz are approximate until you run a quick phone sweep.';
+          : 'Uncalibrated: predictions above 80 Hz are approximate until you run a quick phone sweep.');
         runRom();
       } catch (err) {
-        showError('Calibration toggle failed — please retry once the local server responds.');
+        showError('Calibration request failed — please retry once the local server responds.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = STATE.calibrated
+          ? 'Reset Phone Calibration'
+          : 'Calibrate with Uploaded Phone Sweeps';
+      }
+    }
+
+    async function buildRoomFromForm() {
+      if (!STATE) return;
+      const btn = document.getElementById('btn-rebuild');
+      const msg = document.getElementById('build-status-msg');
+      const lx = parseFloat(document.getElementById('inp-lx').value);
+      const ly = parseFloat(document.getElementById('inp-ly').value);
+      const rtype = document.getElementById('inp-roof-type').value;
+      const he = parseFloat(document.getElementById('inp-eaves').value);
+      const hr = parseFloat(document.getElementById('inp-ridge').value);
+      const wtype = document.getElementById('inp-wall-type').value;
+
+      const draft = JSON.parse(JSON.stringify(STATE.room));
+      draft.footprint_m = [[0, 0], [lx, 0], [lx, ly], [0, ly]];
+      draft.wall_construction = wtype;
+      draft.roof = rtype === 'flat' ? { type: 'flat', height_m: he } : { type: rtype, eaves_height_m: he, ridge_height_m: hr, slope_axis: 'y' };
+
+      btn.disabled = true;
+      msg.style.color = '#38bdf8';
+      msg.textContent = 'Starting 3D mesh + deal.II + Greedy RBM build...';
+      try {
+        const res = await fetch('/api/build-room', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room_name: draft.room_name || 'custom_room', provider: 'manual', room: draft }),
+        });
+        const startData = await res.json();
+        if (!res.ok) {
+          msg.style.color = '#f87171';
+          msg.textContent = startData.error || 'Could not start room build.';
+          btn.disabled = false;
+          return;
+        }
+        const poll = setInterval(async () => {
+          try {
+            const sr = await fetch('/api/build-status');
+            const st = await sr.json();
+            msg.textContent = `Build status: ${st.step || st.status}`;
+            if (st.status === 'done') {
+              clearInterval(poll);
+              btn.disabled = false;
+              msg.style.color = '#4ade80';
+              msg.textContent = '3D physics model rebuilt and loaded!';
+              await init();
+              switchTab('studio');
+            } else if (st.status === 'error') {
+              clearInterval(poll);
+              btn.disabled = false;
+              msg.style.color = '#f87171';
+              msg.textContent = 'Build failed: ' + (st.error || 'unknown error');
+            }
+          } catch (_) {}
+        }, 1200);
+      } catch (err) {
+        msg.style.color = '#f87171';
+        msg.textContent = 'Failed to reach local server.';
+        btn.disabled = false;
       }
     }
 

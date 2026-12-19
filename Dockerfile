@@ -24,10 +24,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Copy source code, schemas, and tests (large data/ stays mounted as a volume)
+# Copy source code, schemas, examples, and tests (large data/ stays mounted as a volume)
 COPY pyproject.toml requirements.txt README.md ./
 COPY quietroom_common ./quietroom_common
 COPY schemas ./schemas
+COPY examples ./examples
 COPY perception ./perception
 COPY meshing ./meshing
 COPY solver ./solver

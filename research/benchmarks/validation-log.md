@@ -421,6 +421,6 @@ Living record of verified experiments, solver checks, ROM accuracy benchmarks, a
 - [x] **Real-world dataset baseline (`MeshRIR`):** Completed in Test 07 (0.95 complex spatial corr at 44 Hz; 8 s Greedy RBM convergence on 121 m³ room).
 - [x] **General 3D room geometry (`room.schema.json` + `build_room.py`):** Completed in Test 08 (gable roof + carpet + 3D sofa end-to-end).
 - [x] **Hybrid impedance calibration on MeshRIR:** Completed in Test 09 (1.01 s ROM calibration from 8 mics → +0.080 complex corr on 117 held-out mics in `deal.II`).
-- [ ] **Perception tier (`perception/`):** VLM room-photo → `room.json` validated against `schemas/room.schema.json`.
-- [ ] **Smartphone measurement tooling (`ISS-20`):** sweep generator, deconvolution, near-field normalization, magnitude-only calibration.
-- [ ] **Real-world smartphone validation (Tests 17–23, `ISS-21` – `ISS-27`):** instrument check, photo geometry, bass modes, heatmap/best seat, pre-registered interventions, $RT_{60}$/flutter, multi-room.
+- [x] **Perception tier (`perception/`):** VLM room-photo → `room.json` pipeline + validator (`ISS-02`, `ISS-03`, `ISS-11`; quantitative VLM benchmark tracked as `ISS-47`).
+- [x] **Smartphone measurement tooling (`ISS-20`):** sweep generator, deconvolution, near-field normalization, magnitude-only calibration (Test 20).
+- [ ] **Real-world smartphone validation (Tests 17–23, `ISS-21` – `ISS-27`):** `ISS-21/23/26` completed on 1 room; `ISS-25` smoothness passed / peak-boom failed pre-registered sign check; `ISS-22/24/27` still open.

@@ -7,18 +7,23 @@ Exposes the real QuietRoom pipeline over HTTP+JSON with zero external web framew
   - POST /api/validate-room   : Live `perception/validate_room.py` sanity check (ISS-19)
   - POST /api/simulate-rom    : Millisecond Greedy RBM zone-toggle heatmap + seat metrics + RT60 (ISS-16)
   - POST /api/verify-dealii   : One-click full `deal.II` C++ re-simulation & accuracy badge (ISS-16)
-  - POST /api/calibrate-sweep : Guided sparse-sweep calibration toggle + tightened uncertainty band (ISS-17)
+  - POST /api/calibrate-sweep : Real magnitude-only ROM impedance calibration from phone sweeps (ISS-17, ISS-45)
+  - POST /api/build-room      : Async photo/geometry -> Gmsh -> deal.II -> Greedy RBM build job (ISS-45)
+  - GET  /api/build-status    : Live status of an active room build job (ISS-45)
 """
 
 import base64
+import copy
 import json
 import math
 import os
+import shutil
 import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 import zlib
@@ -30,11 +35,23 @@ from scipy.io import wavfile
 from scipy.spatial import cKDTree
 
 BASE = Path(__file__).resolve().parents[1]
+MAX_REQUEST_BYTES = 50 * 1024 * 1024  # 50 MB cap for LAN safety (ISS-45)
+
+
+class PayloadTooLargeError(Exception):
+    pass
+
 
 from optimization.rt60_midhigh import PAIN_POINT_ROUTING, check_flutter_echo, compute_room_geometry, evaluate_rt60
 from perception.validate_room import validate_room
 from quietroom_common.materials import MATERIAL_CATALOG
-from research.benchmarks.smartphone_measure import farinas_deconvolve, generate_exponential_sweep, octave_band_rt60
+from quietroom_common.paths import to_relative_path
+from research.benchmarks.smartphone_measure import (
+    calibrate_magnitude_only,
+    farinas_deconvolve,
+    generate_exponential_sweep,
+    octave_band_rt60,
+)
 from rom.pod_galerkin import compute_domain_rms_spl, evaluate_admittance, load_snapshots, solve_rom
 from rom.uncertainty_bounds import fast_rom_spl_curve, sample_uncertain_materials
 
@@ -92,8 +109,9 @@ MOBILE_UPLOAD_HTML = """<!DOCTYPE html>
     <audio controls src="/api/sweep.wav"></audio>
     <a href="/api/sweep.wav" download="quietroom_sweep.wav" style="color:#38bdf8; font-size:0.84rem; display:inline-block; margin-bottom:12px;">Download quietroom_sweep.wav</a>
 
-    <p><strong>Step B:</strong> Tag this spot (e.g. <code>iss21_rep1</code>, <code>corner_1</code>, <code>sofa_seat</code>):</p>
+    <p><strong>Step B:</strong> Tag this spot and optional (x, y, z) meters for ROM calibration (e.g. <code>sofa_seat</code>):</p>
     <input id="sweep-label" type="text" value="sofa_seat" placeholder="Spot label (e.g. iss21_rep1)" />
+    <input id="sweep-pos" type="text" value="" placeholder="Optional spot coords x,y,z in meters (e.g. 2.5, 1.8, 1.15)" />
 
     <button id="btn-rec" class="btn-rec" onclick="toggleRecord()">Record Live Sweep (Raw Mic, AGC Off)</button>
     <p style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">Or upload a <code>.wav</code> file recorded with your phone's voice recorder app:</p>
@@ -147,9 +165,15 @@ MOBILE_UPLOAD_HTML = """<!DOCTYPE html>
       const msg = document.getElementById('msg-audio');
       const box = document.getElementById('res-audio');
       msg.style.color='#38bdf8'; msg.textContent='Uploading & running Farina deconvolution...';
+      const posRaw = (document.getElementById('sweep-pos').value || '').trim();
+      let position_m = null;
+      if (posRaw) {
+        const parts = posRaw.split(',').map(v => parseFloat(v.trim()));
+        if (parts.length === 3 && parts.every(Number.isFinite)) position_m = parts;
+      }
       const r = await fetch('/api/upload-audio', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ label, data_b64: b64 })
+        body: JSON.stringify({ label, data_b64: b64, position_m })
       });
       const d = await r.json();
       if (!r.ok) { msg.style.color='#f87171'; msg.textContent='Error: ' + (d.error || 'failed'); return; }
@@ -251,48 +275,182 @@ def read_dealii_vtu_pure(path: Path) -> tuple[np.ndarray, dict[str, np.ndarray]]
     return pts, arrays
 
 
+def bootstrap_case(
+    case_name: str,
+    seed_room_json: Path,
+    solver_bin: Path,
+    data_root: Path,
+    force: bool = False,
+    progress_cb=None,
+) -> None:
+    """ISS-44: Ensure all FEM/ROM/zone artifacts exist for `case_name`, auto-building from `seed_room_json` if missing."""
+    room_dir = data_root / "02_perception" / case_name
+    room_path = room_dir / "room.json"
+    mesh_dir = data_root / "03_meshes" / case_name
+    fem_dir = data_root / "04_fem_results" / case_name
+    rom_dir = data_root / "05_rom" / f"{case_name}_greedy"
+    rom_adj_path = rom_dir / "rom_model_adjoint.npz"
+    opt_dir = data_root / "06_optimization" / f"{case_name}_mc"
+
+    required_ready = (
+        room_path.exists()
+        and (mesh_dir / "simulation.json").exists()
+        and (mesh_dir / "materials.json").exists()
+        and (mesh_dir / "zones.json").exists()
+        and any(fem_dir.glob("field_*.vtu"))
+        and (fem_dir / "snapshots_real.csv").exists()
+        and rom_adj_path.exists()
+    )
+    if required_ready and not force:
+        return
+
+    if not solver_bin.exists():
+        raise FileNotFoundError(
+            f"deal.II solver binary not found at {solver_bin}. Build it with: "
+            "cmake -S solver -B solver/build -DCMAKE_BUILD_TYPE=Release && cmake --build solver/build -j"
+        )
+    if not seed_room_json.exists():
+        raise FileNotFoundError(f"Seed room.json not found at {seed_room_json}")
+
+    def report(step: str):
+        print(f"  [bootstrap:{case_name}] {step}", flush=True)
+        if progress_cb:
+            progress_cb(step)
+
+    report("Preparing room geometry")
+    room_dir.mkdir(parents=True, exist_ok=True)
+    room_data = json.loads(seed_room_json.read_text(encoding="utf-8"))
+    room_data["room_name"] = case_name
+    room_path.write_text(json.dumps(room_data, indent=2) + "\n", encoding="utf-8")
+
+    # Add automatic treatable zones if none exist yet
+    has_treatable = any(wp.get("treatable") for wp in room_data.get("wall_patches", []))
+    if not has_treatable:
+        report("Generating treatable acoustic zones (meshing.auto_zones)")
+        subprocess.run(
+            [sys.executable, "-m", "meshing.auto_zones", "--room-json", str(room_path), "--out-json", str(room_path)],
+            check=True, stdout=subprocess.DEVNULL,
+        )
+        room_data = json.loads(room_path.read_text(encoding="utf-8"))
+
+    report("Building watertight 3D Gmsh mesh (meshing.build_room)")
+    mesh_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [sys.executable, "-m", "meshing.build_room", "--room-json", str(room_path), "--out-dir", str(mesh_dir)],
+        check=True, stdout=subprocess.DEVNULL,
+    )
+
+    # Ensure simulation.json writes FEM outputs inside data_root (supports custom --data-root & fresh clones)
+    sim_path = mesh_dir / "simulation.json"
+    sim_cfg = json.loads(sim_path.read_text(encoding="utf-8"))
+    sim_cfg["output_dir"] = to_relative_path(mesh_dir, fem_dir)
+    sim_path.write_text(json.dumps(sim_cfg, indent=2) + "\n", encoding="utf-8")
+
+    report("Running baseline 3D deal.II Helmholtz FEM sweep")
+    fem_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(solver_bin), str(sim_path)], check=True, stdout=subprocess.DEVNULL)
+
+    report("Building Greedy Reduced Basis Model (30–150 Hz)")
+    rom_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            sys.executable, "-m", "rom.greedy_rbm",
+            "--base-sim", str(sim_path),
+            "--solver-bin", str(solver_bin),
+            "--out-dir", str(rom_dir),
+            "--f-min", "30", "--f-max", "150", "--tol", "1e-2",
+        ],
+        check=True, stdout=subprocess.DEVNULL,
+    )
+
+    probe_id = room_data["probes"][0]["id"]
+    report(f"Enriching ROM with adjoint sensitivity for '{probe_id}'")
+    subprocess.run(
+        [
+            sys.executable, "-m", "rom.adjoint_enrich",
+            "--fem-dir", str(fem_dir),
+            "--materials", str(mesh_dir / "materials.json"),
+            "--rom-in", str(rom_dir / "rom_model.npz"),
+            "--rom-out", str(rom_adj_path),
+            "--probe-id", probe_id,
+        ],
+        check=True, stdout=subprocess.DEVNULL,
+    )
+
+    # Best-effort zero-budget seat search
+    try:
+        report("Computing €0 best listening seat")
+        opt_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                sys.executable, "-m", "optimization.zero_budget",
+                "--room-json", str(room_path),
+                "--fem-dir", str(fem_dir),
+                "--out-json", str(opt_dir / "zero_budget_seat.json"),
+            ],
+            check=True, stdout=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
+    report("Ready")
+
+
 class QuietRoomBackend:
     """Holds the preloaded adjoint Greedy RBM, VTU slice sampler, and room metadata."""
 
-    def __init__(self, case_name: str = "living_room_gable"):
-        self.case_name = case_name
-        self.room_path = BASE / f"data/02_perception/{case_name}/room.json"
-        self.mesh_dir = BASE / f"data/03_meshes/{case_name}"
-        self.fem_dir = BASE / f"data/04_fem_results/{case_name}"
-        self.rom_path = BASE / f"data/05_rom/{case_name}_greedy/rom_model_adjoint.npz"
+    def __init__(self, case_name: str = "living_room_gable", data_root: Path | None = None):
+        self.data_root = (data_root or (BASE / "data")).resolve()
         self.solver_bin = BASE / "solver/build/quietroom_solver"
-
-        self.room = json.loads(self.room_path.read_text(encoding="utf-8"))
-        self.base_sim = json.loads((self.mesh_dir / "simulation.json").read_text(encoding="utf-8"))
-        self.base_mat = json.loads((self.mesh_dir / "materials.json").read_text(encoding="utf-8"))
-        self.zones = json.loads((self.mesh_dir / "zones.json").read_text(encoding="utf-8"))
-        self.model = dict(np.load(self.rom_path))
-
-        self.probe_id = self.room["probes"][0]["id"]
-        self.freqs = [float(f) for f in range(30, 152, 2)]  # 61 freqs (30..150 Hz, 2 Hz step)
-        self.calibrated = False
-
-        # Precompute baseline seat SPL curve + uncertainty band (ISS-12 / ISS-17)
-        self.base_seat_spl = fast_rom_spl_curve(self.model, self.freqs, self.base_mat, probe_id=self.probe_id)
-        self.unc_uncal = self._compute_uncertainty_band(scale=1.0, n_samples=40)
-        self.unc_cal = self._compute_uncertainty_band(scale=0.35, n_samples=40)
-
-        # Precompute 2D ear-height slice interpolation map from VTU geometry for instant heatmaps!
-        self._build_slice_grid(z_slice=0.60, nx=44, ny=34)
-
-        # Load zero-budget best seat if available
-        zb_path = BASE / f"data/06_optimization/{case_name}_mc/zero_budget_seat.json"
-        self.zero_budget = json.loads(zb_path.read_text(encoding="utf-8")) if zb_path.exists() else None
-
-        # ISS-39: Compute top-2 highest-impact surfaces via adjoint sensitivity
-        self.sensitivity_questions = self._compute_sensitivity_questions()
+        self._lock = threading.RLock()
+        self.build_job: dict = {"status": "idle", "step": "", "case_name": case_name, "error": None}
 
         # ISS-38: Phone upload directory & local LAN info
-        self.upload_dir = BASE / "data/01_inputs/phone_uploads"
-        self.audio_dir = BASE / "data/01_inputs/phone_sweeps"
-        self.sweep_dir = BASE / "data/01_inputs/smartphone_sweep"
+        self.upload_dir = self.data_root / "01_inputs/phone_uploads"
+        self.audio_dir = self.data_root / "01_inputs/phone_sweeps"
+        self.sweep_dir = self.data_root / "01_inputs/smartphone_sweep"
         self.lan_ip = detect_lan_ip()
         self.port = 8765
+
+        # ISS-44: Auto-bootstrap default demo room if data/ is empty (e.g. fresh git clone / Docker)
+        seed_room = BASE / "examples/gable_living_room/room.json"
+        bootstrap_case(case_name, seed_room, self.solver_bin, self.data_root, force=False)
+        self._load_case(case_name)
+
+    def _load_case(self, case_name: str) -> None:
+        with self._lock:
+            self.case_name = case_name
+            self.room_path = self.data_root / f"02_perception/{case_name}/room.json"
+            self.mesh_dir = self.data_root / f"03_meshes/{case_name}"
+            self.fem_dir = self.data_root / f"04_fem_results/{case_name}"
+            self.rom_path = self.data_root / f"05_rom/{case_name}_greedy/rom_model_adjoint.npz"
+
+            self.room = json.loads(self.room_path.read_text(encoding="utf-8"))
+            self.base_sim = json.loads((self.mesh_dir / "simulation.json").read_text(encoding="utf-8"))
+            self.base_mat = json.loads((self.mesh_dir / "materials.json").read_text(encoding="utf-8"))
+            self.uncalibrated_base_mat = copy.deepcopy(self.base_mat)
+            self.zones = json.loads((self.mesh_dir / "zones.json").read_text(encoding="utf-8"))
+            self.model = dict(np.load(self.rom_path))
+
+            self.probe_id = self.room["probes"][0]["id"]
+            self.freqs = [float(f) for f in range(30, 152, 2)]  # 61 freqs (30..150 Hz, 2 Hz step)
+            self.calibrated = False
+            self.calibration_stats: dict | None = None
+
+            # Precompute baseline seat SPL curve + uncertainty band (ISS-12 / ISS-17)
+            self.base_seat_spl = fast_rom_spl_curve(self.model, self.freqs, self.base_mat, probe_id=self.probe_id)
+            self.unc_uncal = self._compute_uncertainty_band(scale=1.0, n_samples=40)
+            self.unc_cal = self._compute_uncertainty_band(scale=0.35, n_samples=40)
+
+            # ISS-49: Precompute 2D ear-height slice directly from full ROM basis V (defaults to probe z ~ 1.15 m)
+            ear_z = float(self.room["probes"][0]["position_m"][2]) if self.room.get("probes") else 1.15
+            self._build_slice_grid(z_slice=ear_z, nx=44, ny=34)
+
+            # Load zero-budget best seat if available
+            zb_path = self.data_root / f"06_optimization/{case_name}_mc/zero_budget_seat.json"
+            self.zero_budget = json.loads(zb_path.read_text(encoding="utf-8")) if zb_path.exists() else None
+
+            # ISS-39: Compute top-2 highest-impact surfaces via adjoint sensitivity
+            self.sensitivity_questions = self._compute_sensitivity_questions()
 
     def ensure_sweep_files(self) -> tuple[Path, Path]:
         """Ensure Farina exponential sweep WAV + inverse filter exist on disk."""
@@ -306,8 +464,10 @@ class QuietRoomBackend:
             np.save(inv_p, inv)
         return wav_p, inv_p
 
-    def process_uploaded_audio(self, label: str, raw_wav: bytes) -> dict:
-        """Save uploaded phone sweep .wav, deconvolve IR, and extract RT60 + bass peaks."""
+    def process_uploaded_audio(
+        self, label: str, raw_wav: bytes, position_m: list[float] | None = None
+    ) -> dict:
+        """Save uploaded phone sweep .wav, deconvolve IR, and extract RT60 + bass spectrum."""
         self.audio_dir.mkdir(parents=True, exist_ok=True)
         safe_label = "".join(c if c.isalnum() or c in "-_" else "_" for c in (label or "sweep"))[:48]
         out_wav = self.audio_dir / f"{safe_label}.wav"
@@ -325,7 +485,7 @@ class QuietRoomBackend:
         mid_vals = [oct_rt[b] for b in ("500", "1000", "2000") if oct_rt.get(b) is not None]
         rt_mid = round(sum(mid_vals) / len(mid_vals), 3) if mid_vals else None
 
-        # Top 3 bass magnitude peaks in 25-200 Hz
+        # Top 3 bass magnitude peaks in 25-200 Hz + compact calibration spectrum (40-150 Hz, 5 Hz bins)
         n_fft = max(len(ir), 16384)
         spec = np.abs(np.fft.rfft(ir, n=n_fft))
         freqs = np.fft.rfftfreq(n_fft, d=1.0 / fs)
@@ -345,12 +505,18 @@ class QuietRoomBackend:
             if len(selected_peaks) >= 3:
                 break
 
+        cal_freqs = [float(f) for f in range(40, 155, 5)]
+        cal_spl = [round(float(np.interp(f, f_bass, db_bass)), 3) for f in cal_freqs]
+
         summary = {
             "filename": out_wav.name,
             "sample_rate_hz": int(fs),
+            "position_m": [float(v) for v in position_m] if position_m and len(position_m) == 3 else None,
             "rt60_speech_mid_s": rt_mid,
             "octave_rt60_s": oct_rt,
             "bass_peaks_hz": selected_peaks,
+            "cal_freqs_hz": cal_freqs,
+            "cal_spl_db": cal_spl,
         }
         (self.audio_dir / f"{safe_label}_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         return summary
@@ -364,11 +530,14 @@ class QuietRoomBackend:
         bids = [int(b) for b in self.model["boundary_ids"]]
         b_map = {b["physical_id"]: b for b in self.base_mat["boundaries"]}
         c0, rho0 = self.base_mat["air"]["speed_of_sound_m_s"], self.base_mat["air"]["density_kg_m3"]
+        air_alpha = self.base_mat["air"].get("attenuation_alpha_np_per_m_hz", 0.0)
         scores = {bid: 0.0 for bid in bids}
         for f in (50.0, 70.0, 90.0, 110.0, 130.0):
             omega = 2.0 * math.pi * f
             kr = omega / c0
-            Ar = Kr - (kr * kr) * Mr
+            ki = air_alpha * f
+            k_tilde_sq = complex(kr, -ki) ** 2
+            Ar = Kr - k_tilde_sq * Mr
             for bid in bids:
                 if bid in b_map:
                     beta = evaluate_admittance(b_map[bid], f, rho0, c0)
@@ -427,9 +596,21 @@ class QuietRoomBackend:
         }
 
     def _build_slice_grid(self, z_slice: float, nx: int, ny: int):
-        """Build fast linear map from ROM coefficients `a` -> 2D horizontal SPL slice (pure NumPy/SciPy)."""
+        """ISS-49: Build exact linear map from full ROM basis `V` -> 2D ear-height SPL slice."""
+        V = self.model["V"]  # (n_dofs, rank)
+        coords_path = self.fem_dir / "rom_operators" / "dof_coords.csv"
+        self.dof_coords = None
+        if coords_path.exists():
+            pts0 = np.loadtxt(coords_path, delimiter=",")
+            if pts0.ndim == 2 and pts0.shape[0] == V.shape[0]:
+                self.dof_coords = pts0
+
         vtu_files = sorted(self.fem_dir.glob("field_*.vtu"))
-        pts0, _ = read_dealii_vtu_pure(vtu_files[0])
+        if self.dof_coords is None:
+            pts0, _ = read_dealii_vtu_pure(vtu_files[0])
+        else:
+            pts0 = self.dof_coords
+
         xmin, ymin, _ = pts0.min(axis=0)
         xmax, ymax, _ = pts0.max(axis=0)
 
@@ -450,32 +631,253 @@ class QuietRoomBackend:
                 )
                 valid &= ~inside
 
-        # Inverse-distance weighted k-NN interpolation from VTU mesh points (no vtk required!)
+        # Inverse-distance weighted k-NN interpolation from DoF/VTU points
         tree = cKDTree(pts0)
         dists, idxs = tree.query(grid_pts, k=4)
         weights = 1.0 / np.maximum(dists, 1.0e-6)
         weights /= weights.sum(axis=1, keepdims=True)
 
-        snaps = load_snapshots(self.fem_dir)  # (13, n_dofs)
-        V = self.model["V"]                   # (n_dofs, rank)
-        S_real = np.hstack([snaps.real.T, snaps.imag.T])
-        C_basis = V.T @ S_real
+        if self.dof_coords is not None:
+            # Direct full-basis projection: captures 100% of Greedy + Adjoint ROM modes!
+            self.slice_op = np.einsum("ij,ijk->ik", weights, V[idxs])
+            self.vtu_pts0 = pts0
+            self.vtu_files = vtu_files
+            self.vtu_pinv_c = None
+        else:
+            snaps = load_snapshots(self.fem_dir)
+            S_real = np.hstack([snaps.real.T, snaps.imag.T])
+            C_basis = V.T @ S_real
+            slice_r_list, slice_i_list = [], []
+            for vf in vtu_files:
+                _, arrs = read_dealii_vtu_pure(vf)
+                pr = np.sum(weights * arrs["pressure_real"][idxs], axis=1)
+                pi = np.sum(weights * arrs["pressure_imag"][idxs], axis=1)
+                slice_r_list.append(pr.astype(np.float64))
+                slice_i_list.append(pi.astype(np.float64))
+            Y_slice = np.hstack([np.column_stack(slice_r_list), np.column_stack(slice_i_list)])
+            pinv_c = np.linalg.pinv(C_basis, rcond=1e-4)
+            self.slice_op = Y_slice @ pinv_c
+            self.vtu_pts0 = pts0
+            self.vtu_files = vtu_files
+            self.vtu_pinv_c = pinv_c
 
-        slice_r_list, slice_i_list = [], []
-        for vf in vtu_files:
-            _, arrs = read_dealii_vtu_pure(vf)
-            pr = np.sum(weights * arrs["pressure_real"][idxs], axis=1)
-            pi = np.sum(weights * arrs["pressure_imag"][idxs], axis=1)
-            slice_r_list.append(pr.astype(np.float64))
-            slice_i_list.append(pi.astype(np.float64))
-
-        Y_slice = np.hstack([np.column_stack(slice_r_list), np.column_stack(slice_i_list)])
-        self.slice_op = Y_slice @ np.linalg.pinv(C_basis, rcond=1e-4)
         self.slice_xs = [round(float(x), 3) for x in xs]
         self.slice_ys = [round(float(y), 3) for y in ys]
         self.slice_valid = valid.reshape(ny, nx)
         self.slice_shape = (ny, nx)
-        self.slice_z = z_slice
+        self.slice_z = round(z_slice, 3)
+
+    def _build_probe_operator(self, positions_m: list[list[float]]) -> np.ndarray:
+        """Build reduced probe interpolation operator CV (n_spots, rom_rank) for arbitrary 3D coordinates."""
+        pts = np.asarray(positions_m, dtype=np.float64)
+        tree = cKDTree(self.vtu_pts0)
+        dists, idxs = tree.query(pts, k=4)
+        weights = 1.0 / np.maximum(dists, 1.0e-6)
+        weights /= weights.sum(axis=1, keepdims=True)
+        if self.dof_coords is not None:
+            return np.einsum("ij,ijk->ik", weights, self.model["V"][idxs])
+        pr_list, pi_list = [], []
+        for vf in self.vtu_files:
+            _, arrs = read_dealii_vtu_pure(vf)
+            pr_list.append(np.sum(weights * arrs["pressure_real"][idxs], axis=1).astype(np.float64))
+            pi_list.append(np.sum(weights * arrs["pressure_imag"][idxs], axis=1).astype(np.float64))
+        Y_pts = np.hstack([np.column_stack(pr_list), np.column_stack(pi_list)])
+        return Y_pts @ self.vtu_pinv_c
+
+    def calibrate_from_sweeps(self, measurements: list[dict] | None = None) -> dict:
+        """ISS-45: Run real magnitude-only ROM impedance calibration from positioned phone sweeps."""
+        with self._lock:
+            spots = []
+            if measurements:
+                for m in measurements:
+                    pos = m.get("position_m")
+                    spl = m.get("spl_db")
+                    freqs = m.get("freqs_hz")
+                    if pos and len(pos) == 3 and spl and freqs and len(spl) == len(freqs):
+                        spots.append({
+                            "position_m": [float(v) for v in pos],
+                            "freqs_hz": [float(f) for f in freqs],
+                            "spl_db": [float(s) for s in spl],
+                        })
+            elif self.audio_dir.exists():
+                for sp in sorted(self.audio_dir.glob("*_summary.json")):
+                    rec = json.loads(sp.read_text(encoding="utf-8"))
+                    pos = rec.get("position_m")
+                    spl = rec.get("cal_spl_db")
+                    freqs = rec.get("cal_freqs_hz")
+                    if pos and len(pos) == 3 and spl and freqs and len(spl) == len(freqs):
+                        spots.append({
+                            "position_m": [float(v) for v in pos],
+                            "freqs_hz": [float(f) for f in freqs],
+                            "spl_db": [float(s) for s in spl],
+                        })
+
+            if len(spots) < 2:
+                raise ValueError(
+                    "Need at least 2 positioned phone sweeps to run real impedance calibration. "
+                    "Upload sweeps with x,y,z coordinates via /mobile-upload or pass measurements[] in the request."
+                )
+
+            cal_freqs = spots[0]["freqs_hz"]
+            spl_mat = np.zeros((len(cal_freqs), len(spots)), dtype=np.float64)
+            for j, s in enumerate(spots):
+                if s["freqs_hz"] == cal_freqs:
+                    spl_mat[:, j] = s["spl_db"]
+                else:
+                    spl_mat[:, j] = np.interp(cal_freqs, s["freqs_hz"], s["spl_db"])
+
+            positions = [s["position_m"] for s in spots]
+            CV = self._build_probe_operator(positions)
+
+            n_spots = len(spots)
+            cal_mask = np.ones(n_spots, dtype=bool)
+            if n_spots >= 4:
+                cal_mask[-1] = False  # hold out 1 spot for honest generalization RMSE
+
+            c0 = self.uncalibrated_base_mat["air"]["speed_of_sound_m_s"]
+            rho0 = self.uncalibrated_base_mat["air"]["density_kg_m3"]
+            betas_opt, info = calibrate_magnitude_only(
+                self.model, CV, cal_freqs, spl_mat, cal_mask, c0=c0, rho0=rho0
+            )
+
+            # Apply fitted passive complex admittances to base_mat
+            cal_mat = copy.deepcopy(self.uncalibrated_base_mat)
+            bids = [int(b) for b in self.model["boundary_ids"]]
+            beta_by_id = {bid: betas_opt[idx] for idx, bid in enumerate(bids)}
+            fitted_summary = {}
+            for b in cal_mat["boundaries"]:
+                bid = b["physical_id"]
+                if bid in beta_by_id:
+                    beta = beta_by_id[bid]
+                    b.pop("porous_efm", None)
+                    b.pop("slotted_resonant", None)
+                    b.pop("radiation_aperture", None)
+                    b["model"] = "normalized_admittance"
+                    b["normalized_admittance"] = {
+                        "real": round(float(beta.real), 5),
+                        "imag": round(float(beta.imag), 5),
+                    }
+                    fitted_summary[b["name"]] = b["normalized_admittance"]
+
+            self.base_mat = cal_mat
+            self.base_seat_spl = fast_rom_spl_curve(self.model, self.freqs, self.base_mat, probe_id=self.probe_id)
+            self.unc_cal = self._compute_uncertainty_band(scale=0.35, n_samples=40)
+            self.calibrated = True
+            self.calibration_stats = {
+                **info,
+                "n_spots": n_spots,
+                "n_freqs": len(cal_freqs),
+                "fitted_admittances": fitted_summary,
+            }
+            return {
+                "calibrated": True,
+                "uncertainty_band": self.unc_cal,
+                "calibration_stats": self.calibration_stats,
+                "message": (
+                    f"Real magnitude-only ROM calibration converged in {info['opt_time_s']} s "
+                    f"({info['rom_evals']} ROM evals across {n_spots} spots; "
+                    f"RMSE {info['baseline_heldout_spl_rmse_db']} -> {info['calibrated_heldout_spl_rmse_db']} dB)."
+                ),
+            }
+
+    def reset_calibration(self) -> dict:
+        with self._lock:
+            self.base_mat = copy.deepcopy(self.uncalibrated_base_mat)
+            self.base_seat_spl = fast_rom_spl_curve(self.model, self.freqs, self.base_mat, probe_id=self.probe_id)
+            self.calibrated = False
+            self.calibration_stats = None
+            return {
+                "calibrated": False,
+                "uncertainty_band": self.unc_uncal,
+                "calibration_stats": None,
+                "message": "Calibration cleared (restored uncalibrated material priors).",
+            }
+
+    def start_build_room_job(self, payload: dict) -> dict:
+        """ISS-45: Launch an async photo/geometry -> Gmsh -> deal.II -> Greedy RBM build & hot-reload."""
+        with self._lock:
+            if self.build_job.get("status") == "running":
+                raise RuntimeError("A room build job is already running.")
+
+            raw_name = str(payload.get("room_name", "custom_room"))
+            safe_name = "".join(c if c.isalnum() or c in "_-" else "_" for c in raw_name).strip("_-")[:48] or "custom_room"
+            provider = str(payload.get("provider", "manual")).strip().lower()
+            room_obj = payload.get("room")
+
+            if provider == "manual" or room_obj is not None:
+                if not isinstance(room_obj, dict):
+                    raise ValueError("Provide a valid `room` JSON object when provider='manual'.")
+                room_obj = copy.deepcopy(room_obj)
+                room_obj["room_name"] = safe_name
+                errors, _ = validate_room(room_obj)
+                if errors:
+                    raise ValueError(f"Invalid room geometry: {'; '.join(errors)}")
+            else:
+                if provider not in ("gemini", "openai", "ollama", "dry-run"):
+                    raise ValueError(f"Unsupported provider '{provider}'.")
+                if provider != "dry-run":
+                    photos = sorted(self.upload_dir.glob("*")) if self.upload_dir.exists() else []
+                    if not photos:
+                        raise ValueError("No uploaded photos found. Send 1–5 photos via /mobile-upload first.")
+
+            self.build_job = {
+                "status": "running",
+                "step": "Queued",
+                "case_name": safe_name,
+                "provider": provider,
+                "started_at": round(time.time(), 2),
+                "error": None,
+            }
+
+        def _worker():
+            try:
+                room_dir = self.data_root / "02_perception" / safe_name
+                room_dir.mkdir(parents=True, exist_ok=True)
+                seed_path = room_dir / "room_input.json"
+
+                if provider == "manual" or room_obj is not None:
+                    self.build_job["step"] = "Validating edited room geometry"
+                    seed_path.write_text(json.dumps(room_obj, indent=2) + "\n", encoding="utf-8")
+                else:
+                    self.build_job["step"] = f"Running VLM perception ({provider})"
+                    cmd = [
+                        sys.executable, "-m", "perception.extract_room",
+                        "--room-name", safe_name,
+                        "--provider", provider,
+                        "--wall-type", str(payload.get("wall_type", "unknown")),
+                        "--out-dir", str(room_dir),
+                    ]
+                    if payload.get("model"):
+                        cmd += ["--model", str(payload["model"])]
+                    if payload.get("ref_length_m"):
+                        cmd += ["--ref-length-m", str(float(payload["ref_length_m"]))]
+                    if payload.get("ref_dim"):
+                        cmd += ["--ref-dim", str(payload["ref_dim"])]
+                    if provider != "dry-run":
+                        photos = sorted(self.upload_dir.glob("*"))[:5]
+                        cmd += ["--images"] + [str(p) for p in photos]
+                    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+                    seed_path = room_dir / "room.json"
+
+                def on_step(msg: str):
+                    self.build_job["step"] = msg
+
+                bootstrap_case(safe_name, seed_path, self.solver_bin, self.data_root, force=True, progress_cb=on_step)
+                self.build_job["step"] = "Reloading Web Studio with new room"
+                self._load_case(safe_name)
+                self.build_job["status"] = "done"
+                self.build_job["step"] = "Completed"
+                self.build_job["finished_at"] = round(time.time(), 2)
+            except Exception as exc:
+                self.build_job["status"] = "error"
+                self.build_job["error"] = str(exc)
+                self.build_job["finished_at"] = round(time.time(), 2)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return dict(self.build_job)
+
+    def get_build_status(self) -> dict:
+        return dict(self.build_job)
 
     def make_treated_materials(
         self,
@@ -543,9 +945,12 @@ class QuietRoomBackend:
         bids = [int(b) for b in self.model["boundary_ids"]]
         b_map = {b["physical_id"]: b for b in mat["boundaries"]}
         c0, rho0 = mat["air"]["speed_of_sound_m_s"], mat["air"]["density_kg_m3"]
+        air_alpha = mat["air"].get("attenuation_alpha_np_per_m_hz", 0.0)
         omega = 2.0 * math.pi * freq_hz
         kr = omega / c0
-        Ar = Kr - (kr * kr) * Mr
+        ki = air_alpha * freq_hz
+        k_tilde_sq = complex(kr, -ki) ** 2
+        Ar = Kr - k_tilde_sq * Mr
         for bid in bids:
             if bid in b_map:
                 beta = evaluate_admittance(b_map[bid], freq_hz, rho0, c0)
@@ -698,6 +1103,8 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
+        if length > MAX_REQUEST_BYTES:
+            raise PayloadTooLargeError(f"Request body exceeds {MAX_REQUEST_BYTES // (1024 * 1024)} MB limit.")
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
@@ -743,6 +1150,10 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
             self._send_json({"count": len(files), "files": files})
             return
 
+        if self.path == "/api/build-status":
+            self._send_json(BACKEND.get_build_status())
+            return
+
         if self.path == "/api/state":
             self._send_json({
                 "case_name": BACKEND.case_name,
@@ -750,6 +1161,8 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
                 "zones": BACKEND.zones,
                 "pain_points": PAIN_POINT_ROUTING,
                 "calibrated": BACKEND.calibrated,
+                "calibration_stats": BACKEND.calibration_stats,
+                "build_job": BACKEND.get_build_status(),
                 "zero_budget": BACKEND.zero_budget,
                 "rom_rank": int(BACKEND.model["V"].shape[1]),
                 "full_dofs": int(BACKEND.model["V"].shape[0]),
@@ -771,7 +1184,14 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "Not found"}, status=404)
 
     def do_POST(self):
-        data = self._read_json()
+        try:
+            data = self._read_json()
+        except PayloadTooLargeError as exc:
+            self._send_json({"error": str(exc)}, status=413)
+            return
+        except Exception as exc:
+            self._send_json({"error": f"Invalid JSON payload: {exc}"}, status=400)
+            return
 
         if self.path == "/api/validate-room":
             room_obj = data.get("room", BACKEND.room)
@@ -786,7 +1206,8 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
                 return
             try:
                 raw_wav = base64.b64decode(b64)
-                res = BACKEND.process_uploaded_audio(str(data.get("label", "sweep")), raw_wav)
+                pos = data.get("position_m")
+                res = BACKEND.process_uploaded_audio(str(data.get("label", "sweep")), raw_wav, position_m=pos)
                 self._send_json(res)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=400)
@@ -806,6 +1227,18 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
                 out_p.write_bytes(raw)
                 saved.append(safe_name)
             self._send_json({"saved": saved, "count": len(saved)})
+            return
+
+        if self.path == "/api/build-room":
+            try:
+                job = BACKEND.start_build_room_job(data)
+                self._send_json(job, status=202)
+            except RuntimeError as exc:
+                self._send_json({"error": str(exc)}, status=409)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
             return
 
         if self.path == "/api/simulate-rom":
@@ -832,14 +1265,16 @@ class QuietRoomHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/calibrate-sweep":
-            BACKEND.calibrated = bool(data.get("calibrated", True))
-            unc = BACKEND.unc_cal if BACKEND.calibrated else BACKEND.unc_uncal
-            self._send_json({
-                "calibrated": BACKEND.calibrated,
-                "uncertainty_band": unc,
-                "message": "Sparse 6-spot sweep calibration applied (80–150 Hz confidence unlocked)."
-                if BACKEND.calibrated else "Calibration cleared (uncalibrated >80 Hz warning active).",
-            })
+            if data.get("calibrated") is False:
+                self._send_json(BACKEND.reset_calibration())
+                return
+            try:
+                res = BACKEND.calibrate_from_sweeps(measurements=data.get("measurements"))
+                self._send_json(res)
+            except ValueError as exc:
+                self._send_json({"calibrated": False, "error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_json({"calibrated": False, "error": str(exc)}, status=500)
             return
 
         self._send_json({"error": "Not found"}, status=404)
@@ -854,11 +1289,13 @@ def main():
     parser = argparse.ArgumentParser(description="Run QuietRoom interactive web server.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", type=str, default="127.0.0.1")
+    parser.add_argument("--case", type=str, default="living_room_gable")
+    parser.add_argument("--data-root", type=Path, default=None, help="Custom data/ root directory (defaults to repo data/)")
     args = parser.parse_args()
 
-    print("Loading QuietRoom Greedy RBM + VTU slice operator...")
+    print("Loading QuietRoom Greedy RBM + VTU slice operator (auto-bootstrapping if data/ is empty)...")
     t0 = time.perf_counter()
-    BACKEND = QuietRoomBackend("living_room_gable")
+    BACKEND = QuietRoomBackend(args.case, data_root=args.data_root)
     BACKEND.port = args.port
     print(f"Ready in {time.perf_counter() - t0:.2f} s -> http://{args.host}:{args.port}")
 

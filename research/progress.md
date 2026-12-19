@@ -1,7 +1,7 @@
 # QuietRoom Research & Engineering Progress
 
 **Last Updated:** 2026-12-19  
-**Overall Completion:** **91%** (52 / 57 core milestones completed)
+**Overall Completion:** **86%** (57 / 66 tracked milestones & audit issues completed)
 
 ---
 
@@ -21,7 +21,7 @@
 
 ---
 
-## Completed Milestones (52)
+## Completed Milestones (57)
 
 - [x] **M01** — State-of-the-art literature review (2020–2026) formatted and archived (`research/literature-review.md`).
 - [x] **M02** — ROM strategy Architecture Decision Record (`research/decisions/001-rom-strategy.md`).
@@ -75,23 +75,34 @@
 - [x] **M50** — Real-world smartphone instrument characterization (`ISS-21`): 3× repeats at sofa seat (`M1`) verified ±0.007 s $RT_{60}$ repeatability, ±0.88 dB median std in 40–60 Hz, and identified the bookshelf speaker's ~115 Hz low-frequency roll-off.
 - [x] **M51** — Real-world L-shaped concrete living-room bass mode validation (`ISS-23`): pre-registered `deal.II` corner peaks (`83.0`, `97.0`, `130.0`, `148.0 Hz`) matched measured phone corner sweeps at `83.5 Hz` (`0.6%`), `99.6 Hz` (`2.7%`), `130.0 Hz` (`0.0%`), and `149.0 Hz` (`0.7%`).
 - [x] **M52** — Real-world measured $RT_{60}$ & window-state validation (`ISS-26`): measured untreated speech $RT_{60} = 0.507\text{ s}$ across 5 room spots vs. `0.614 s` predicted (`17.4%` error, passing `±20%`), plus exact monotonic window drop (`Closed 0.51 s → Tilted 0.49 s → Open 0.46 s`).
+- [x] **M53** — Fresh-clone & Docker auto-bootstrap (`ISS-44`): added `bootstrap_case()` + `--data-root` in `app/server.py`, bundled `examples/` in `Dockerfile`, and updated `tests/test_app_api.py` to cold-bootstrap against an empty temporary directory.
+- [x] **M54** — Real Web Studio calibration & async photo-to-ROM pipeline (`ISS-45`): replaced mocked `/api/calibrate-sweep` toggle with real `calibrate_magnitude_only()` on positioned phone sweeps, added `POST /api/build-room` + `GET /api/build-status` with hot-reload + UI wiring in `app/index.html`, added `air_alpha` parity and 50 MB `Content-Length` guard.
+- [x] **M55** — Reproducible CLI docs & `ISS-25` transparency (`ISS-46`): fixed broken CLI flags in `REPRODUCE.md`, aligned `12/12` test counts across `README.md`/`REPRODUCE.md`, committed `research/benchmarks/score_iss25.py`, and disclosed the pre-registered peak-boom failure alongside exploratory metrics.
+- [x] **M56** — Full-basis ear-height 2D heatmap projection (`ISS-49`): exported `rom_operators/dof_coords.csv` from `solver/src/main.cc` and updated `app/server.py` to interpolate the full ROM basis `V` directly at seated ear height (`1.15 m`) without 13-snapshot truncation.
+- [x] **M57** — GitHub Actions CI & validation-log hygiene (`ISS-52`): added `.github/workflows/ci.yml` (Ubuntu 24.04 + `deal.II` build + full `unittest` regression) and synced stale checkboxes in `research/benchmarks/validation-log.md`.
 
 ---
 
-## Open Issues & Technical Debt (5)
+## Open Issues & Technical Debt (9)
 
 | ID | Tier | Issue / Gap | Impact | Status |
 | --- | --- | --- | --- | --- |
 | **ISS-22** | `perception/` | **Test 18 — Photo-to-geometry accuracy (Room 1/3 passed at 0.0% & 1.8%):** capture 2 more rooms vs. tape measure; target < 3% dimension error and correct roof type; one capture by a newcomer. | High — geometry error shifts every modal frequency | In Progress |
 | **ISS-24** | `optimization/` + `rom/` | **Test 20 — Ear-height heatmap & best-seat ranking:** 9–15-position grid at 1.1–1.2 m; dB-map correlation > 0.7 below 80 Hz; predicted best seat in measured top 3; magnitude-only calibration on 6–8 points evaluated on the rest. | High — validates the diagnostic view and calibration step | Open |
-| **ISS-25** | `optimization/` | **Test 21 — Pre-registered intervention predictions (window closed→tilted→open & `M_Bestsofa` seat move passed):** `M_Bestsofa` (`[2.50, 0.75]`) cut 80–150 Hz peak-over-median by `-5.1 dB` and std by `-2.6 dB` (`9.7 → 7.2 dB`); `M4_best_room` cut std by `-1.2 dB` with a sharper 148 Hz peak. Still to test: speaker move & duvet/mattress absorber proxy. | High — validates the product's core claim | In Progress |
+| **ISS-25** | `optimization/` | **Test 21 — Pre-registered intervention predictions (window closed→tilted→open passed; seat-move peak boom FAILED pre-registered sign check, smoothness passed):** see `research/benchmarks/iss25_my_living_room_preregistration.md`. Re-run with locked gain + full-range bass source; still to test: speaker move & duvet/mattress absorber proxy. | High — validates the product's core claim | In Progress |
 | **ISS-27** | `research/benchmarks/` | **Test 23 — Multi-room generalization:** repeat Tests 18–22 in ≥ 3 room types (bedroom, living room, sloped ceiling). | Medium — guards against single-room overfitting | Open |
 | **ISS-43** | `examples/` + `docs/` | **Real-room worked example (`my_living_room`):** end-to-end walkthrough of one real L-shaped living room, from photos through `room.json`, mesh, FEM, phone sweep validation (ISS-21/23/25/26), best seat and panel recommendation, showing every predicted vs. measured number, failures included (ISS-25 seat-move peak Δ had the wrong sign). Prompt: `research/prompts/iss-43-real-room-walkthrough-prompt.md`. | High — shows a potential user the whole workflow and how far to trust it | Open |
+| **ISS-47** | `perception/` | **[Audit — Major] Quantitative VLM perception benchmarks:** run Gemini, OpenAI, and local Ollama on the 24-room synthetic sloped-roof pack (`perception/generate_synth_benchmark.py`) and publish dimension error %, roof accuracy, material F1, and JSON repair rates. | Major — perception tier currently unbenchmarked | Open |
+| **ISS-48** | `solver/` + `schemas/` | **[Audit — Major] Mesh dispersion control & low-frequency porous/aperture physics:** enforce ≥ 10 elements/λ (or `fe_degree = 2` with CSL-GMRES), replace/clamp Miki (1990) below its $f/\sigma = 0.01$ calibration floor (e.g., JCA or measured impedance tables), and replace ad-hoc closed-window `tx_factor = 1e-3` with a proper transmission-loss ($R_w$) model. | Major — reduces >120 Hz dispersion & <100 Hz absorber error | Open |
+| **ISS-50** | `meshing/` + `perception/` + `optimization/` | **[Audit — Moderate] Fix geometry & $RT_{60}$ edge-case bugs:** honor `slope_axis` for `shed` roofs in `build_room.py`, use dynamic non-colliding Physical IDs, allow wall patches on L-shaped interior re-entrant walls in `validate_room.py`, and compute true polygon perimeter/volume in `rt60_midhigh.py`. | Moderate — fixes non-rectangular & shed-roof bugs | Open |
+| **ISS-51** | `solver/` + `rom/` | **[Audit — Moderate] Volume-weighted $L_2$ RMS, `B_j` sparsity & `deal.II` adjoint solves:** replace unweighted nodal `domain_rms_spl` with mass-matrix $L_2(\Omega)$ norm, build boundary-only sparsity for `B_matrices`, add joint $(\omega, \boldsymbol{\beta})$ offline greedy sampling, and move adjoint solves out of SciPy `spsolve` for 30k+ DoF scaling. | Moderate — improves mesh-independence & large-room scaling | Open |
+
+*(Full audit details archived in [`research/audit-report.md`](audit-report.md).)*
 
 ---
 
 ## How Percentage Is Calculated
 
-$$\text{Progress} = \frac{\text{Completed Milestones}}{\text{Completed Milestones} + \text{Open Issues}} = \frac{52}{52 + 5} = 91.2\% \approx 91\%$$
+$$\text{Progress} = \frac{\text{Completed Milestones}}{\text{Completed Milestones} + \text{Open Issues}} = \frac{57}{57 + 9} = 86.4\% \approx 86\%$$
 
 Update this file whenever an issue is closed (move it to Completed Milestones and recalculate the table).

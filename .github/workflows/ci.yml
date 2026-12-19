@@ -1,0 +1,43 @@
+name: QuietRoom CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (deal.II, Gmsh, nlohmann_json, Python stack)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libdeal.ii-dev \
+            nlohmann-json3-dev \
+            gmsh \
+            cmake \
+            g++ \
+            python3 \
+            python3-pip \
+            python3-numpy \
+            python3-scipy \
+            python3-matplotlib \
+            python3-jsonschema \
+            python3-requests
+
+      - name: Install QuietRoom package (editable)
+        run: pip3 install --no-build-isolation --no-deps --break-system-packages -e .
+
+      - name: Build C++17 deal.II Helmholtz FEM solver
+        run: |
+          cmake -S solver -B solver/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build solver/build -j"$(nproc)"
+
+      - name: Run full regression & cold-bootstrap test suite
+        run: python3 -m unittest discover -s tests -v
